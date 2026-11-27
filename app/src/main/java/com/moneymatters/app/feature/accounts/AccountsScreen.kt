@@ -33,6 +33,7 @@ import com.moneymatters.app.ui.components.RowDivider
 import com.moneymatters.app.ui.components.StatusBadge
 import com.moneymatters.app.ui.components.Tone
 import com.moneymatters.app.ui.theme.MoneyMattersTheme
+import com.moneymatters.app.ui.components.TabHeader
 import com.moneymatters.app.ui.theme.MoneyTheme
 
 /** Accounts (P08): the account tree grouped by type, a net worth summary and earmarks. */
@@ -57,15 +58,7 @@ fun AccountsScreen(
         verticalArrangement = Arrangement.spacedBy(MoneyTheme.spacing.gutter),
     ) {
         item("header") {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = margin, vertical = 10.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("Accounts", style = MoneyTheme.type.headlineXlMobile, color = MoneyTheme.colors.ink)
-            }
+            TabHeader("Accounts", Modifier.padding(horizontal = margin))
         }
         item("net-worth") {
             NetWorthCard(state.netWorth, state.assetsTotal, state.liabilitiesTotal, Modifier.padding(horizontal = margin))

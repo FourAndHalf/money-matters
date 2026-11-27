@@ -48,6 +48,7 @@ import com.moneymatters.app.ui.components.TransactionRow
 import com.moneymatters.app.ui.components.amountText
 import com.moneymatters.app.ui.icons.MoneyIcons
 import com.moneymatters.app.ui.theme.MoneyMattersTheme
+import com.moneymatters.app.ui.components.TabHeader
 import com.moneymatters.app.ui.theme.MoneyTheme
 import java.time.LocalDate
 import java.time.YearMonth
@@ -95,10 +96,7 @@ fun TransactionsScreen(
         verticalArrangement = Arrangement.spacedBy(MoneyTheme.spacing.gutter),
     ) {
         item("header") {
-            Text(
-                "Transactions", style = MoneyTheme.type.headlineXlMobile, color = MoneyTheme.colors.ink,
-                modifier = Modifier.padding(horizontal = margin, vertical = 10.dp),
-            )
+            TabHeader("Transactions", Modifier.padding(horizontal = margin))
         }
         item("views") {
             SegmentedControl(

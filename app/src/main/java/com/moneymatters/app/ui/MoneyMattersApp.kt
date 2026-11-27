@@ -18,8 +18,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.moneymatters.app.feature.accounts.AccountLedgerScreen
 import com.moneymatters.app.feature.accounts.AccountsScreen
@@ -127,13 +125,11 @@ fun MoneyMattersApp(books: BooksState, quickAdd: QuickAddViewModel, quickAddPref
         onLaunchHandled()
     }
     val c = MoneyTheme.colors
-    val canvas = if (c.isDark) Brush.verticalGradient(listOf(c.canvas, c.canvas)) else Brush.verticalGradient(0f to Color(0xFFF0F0F2), 0.45f to c.canvas)
 
     Box(
         Modifier
             .fillMaxSize()
-            .background(c.canvas)
-            .background(canvas),
+            .background(c.canvas),
     ) {
         val openLedger = openAccountId?.let { ledgers[it] }
         val openTransaction = openTransactionId?.let { transactionDetails[it] }

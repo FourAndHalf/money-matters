@@ -37,6 +37,7 @@ import com.moneymatters.app.ui.components.Pill
 import com.moneymatters.app.ui.components.StatusBadge
 import com.moneymatters.app.ui.components.Tone
 import com.moneymatters.app.ui.icons.MoneyIcons
+import com.moneymatters.app.ui.components.TabHeader
 import com.moneymatters.app.ui.theme.MoneyTheme
 import kotlin.math.abs
 
@@ -85,15 +86,7 @@ fun HomeScreen(
         verticalArrangement = Arrangement.spacedBy(MoneyTheme.spacing.gutter),
     ) {
         padded(margin, "header") {
-            Row(
-                Modifier.fillMaxWidth().padding(start = 2.dp, top = 10.dp, bottom = 6.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column {
-                    Text("Home", style = MoneyTheme.type.headlineXlMobile, color = MoneyTheme.colors.ink)
-                    Text(state.dateLabel, style = MoneyTheme.type.bodySm, color = MoneyTheme.colors.muted, modifier = Modifier.padding(top = 3.dp))
-                }
+            TabHeader("Home", Modifier.padding(start = 2.dp), eyebrow = state.dateLabel) {
                 CircleIconButton(MoneyIcons.Settings, "Settings", onOpenSettings, size = 40.dp, iconSize = 18.dp)
             }
         }

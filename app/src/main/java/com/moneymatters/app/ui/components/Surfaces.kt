@@ -30,19 +30,16 @@ import androidx.compose.ui.unit.dp
 import com.moneymatters.app.ui.icons.MoneyIcons
 import com.moneymatters.app.ui.theme.MoneyTheme
 
-/** Soft two-layer resting shadow for raised tiles (design/DESIGN.md → Elevation). */
+/** Quiet resting shadow: a hairline plus one wide, faint layer (design/DESIGN.md → Elevation). Light theme only. */
 fun Modifier.softShadow(shape: Shape, strength: Float = 1f): Modifier = this
-    .dropShadow(shape, Shadow(radius = 2.dp, color = ShadowInk.copy(alpha = 0.04f * strength), offset = DpOffset(0.dp, 1.dp)))
-    .dropShadow(shape, Shadow(radius = 24.dp, color = ShadowInk.copy(alpha = 0.06f * strength), offset = DpOffset(0.dp, 8.dp)))
+    .dropShadow(shape, Shadow(radius = 1.dp, color = ShadowInk.copy(alpha = 0.03f * strength), offset = DpOffset(0.dp, 1.dp)))
+    .dropShadow(shape, Shadow(radius = 32.dp, color = ShadowInk.copy(alpha = 0.04f * strength), offset = DpOffset(0.dp, 12.dp)))
 
-internal val ShadowInk = Color(0xFF141419)
-
-/** Hairline highlight on module edges; nearly invisible in dark theme. */
-@Composable
-private fun highlight(): Color = if (MoneyTheme.colors.isDark) Color.White.copy(alpha = 0.04f) else Color.White.copy(alpha = 0.75f)
+internal val ShadowInk = Color(0xFF151515)
 
 /**
- * A bento module: rounded tile on the canvas. Use one per dashboard section.
+ * A bento module: a rounded tile on the canvas with a hairline border and, in light theme, one wide faint shadow.
+ * Dark modules use the hairline alone. Use one per dashboard section.
  * Pass [background] to swap the surface for a gradient (only the Leeway hero does this).
  */
 @Composable
@@ -57,10 +54,10 @@ fun Module(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .softShadow(shape)
+            .then(if (colors.isDark) Modifier else Modifier.softShadow(shape))
             .clip(shape)
             .then(if (background != null) Modifier.background(background) else Modifier.background(colors.surfaceLow))
-            .border(1.dp, highlight(), shape)
+            .border(1.dp, colors.outline, shape)
             .padding(contentPadding),
         content = content,
     )
