@@ -43,7 +43,7 @@ fun StatusBadge(
     tone: Tone,
     modifier: Modifier = Modifier,
     height: Dp = 20.dp,
-    style: TextStyle = MoneyTheme.type.metricDelta,
+    style: TextStyle = MoneyTheme.type.labelBadge,
     icon: ImageVector? = null,
 ) {
     val (bg, fg) = tone.colors(MoneyTheme.colors)

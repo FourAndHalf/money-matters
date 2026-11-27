@@ -111,7 +111,7 @@ fun Gauge(
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text("$percent%", style = MoneyTheme.type.metricCard, color = c.ink)
-            Text(caption, style = MoneyTheme.type.metricDelta.copy(fontWeight = MoneyTheme.type.bodySm.fontWeight), color = c.muted)
+            Text(caption, style = MoneyTheme.type.bodySm.copy(fontSize = MoneyTheme.type.metricDelta.fontSize), color = c.muted)
         }
     }
 }

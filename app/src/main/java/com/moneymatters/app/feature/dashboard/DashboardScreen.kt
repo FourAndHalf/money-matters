@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import com.moneymatters.app.ui.components.CircleIconButton
 import com.moneymatters.app.ui.icons.MoneyIcons
 import com.moneymatters.app.ui.theme.MoneyMattersTheme
+import com.moneymatters.app.ui.components.TabHeader
 import com.moneymatters.app.ui.theme.MoneyTheme
 
 /** Navigation targets the dashboard can ask for. Pages behind them are not built yet. */
@@ -108,21 +109,10 @@ private fun LazyListScope.padded(margin: androidx.compose.ui.unit.Dp, key: Strin
 
 @Composable
 private fun Header(state: DashboardState, onNavigate: (DashboardDestination) -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(start = 2.dp, top = 6.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(state.greeting, style = MoneyTheme.type.headlineXlMobile, color = MoneyTheme.colors.ink)
-            Text(state.dateLabel, style = MoneyTheme.type.bodySm, color = MoneyTheme.colors.muted, modifier = Modifier.padding(top = 3.dp))
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            CircleIconButton(MoneyIcons.Sparkle, "Insights", { onNavigate(DashboardDestination.Insights) })
-            CircleIconButton(MoneyIcons.Bell, "Notifications", { onNavigate(DashboardDestination.Notifications) }, showDot = state.hasUnreadAlerts)
-            Avatar(state.profileInitial)
-        }
+    TabHeader(state.greeting, Modifier.padding(start = 2.dp), eyebrow = state.dateLabel) {
+        CircleIconButton(MoneyIcons.Sparkle, "Insights", { onNavigate(DashboardDestination.Insights) })
+        CircleIconButton(MoneyIcons.Bell, "Notifications", { onNavigate(DashboardDestination.Notifications) }, showDot = state.hasUnreadAlerts)
+        Avatar(state.profileInitial)
     }
 }
 

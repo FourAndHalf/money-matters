@@ -37,6 +37,7 @@ import com.moneymatters.app.ui.components.Pill
 import com.moneymatters.app.ui.components.PillStyle
 import com.moneymatters.app.ui.components.StatusBadge
 import com.moneymatters.app.ui.components.Tone
+import com.moneymatters.app.ui.components.TabHeader
 import com.moneymatters.app.ui.theme.MoneyTheme
 
 private val HOLDING_SECTIONS = listOf(Instrument.Stock to "Stocks", Instrument.MutualFund to "Mutual funds", Instrument.Bond to "Bonds")
@@ -84,13 +85,7 @@ fun InvestScreen(
         verticalArrangement = Arrangement.spacedBy(MoneyTheme.spacing.gutter),
     ) {
         item("header") {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = margin, vertical = 10.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("Invest", style = MoneyTheme.type.headlineXlMobile, color = MoneyTheme.colors.ink)
-            }
+            TabHeader("Invest", Modifier.padding(horizontal = margin))
         }
         if (state.holdings.isEmpty() && state.pending.isEmpty() && state.deposits.isEmpty()) {
             item("empty") {

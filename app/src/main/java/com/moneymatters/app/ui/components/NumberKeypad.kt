@@ -65,7 +65,7 @@ private fun DigitKey(digit: Char, enabled: Boolean, onClick: () -> Unit) {
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(digit.toString(), style = MoneyTheme.type.headlineXlMobile, color = if (enabled) c.ink else c.muted)
+        Text(digit.toString(), style = MoneyTheme.type.metricCard.copy(fontSize = MoneyTheme.type.metricCard.fontSize * 1.2f), color = if (enabled) c.ink else c.muted)
     }
 }
 

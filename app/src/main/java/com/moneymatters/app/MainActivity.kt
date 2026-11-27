@@ -6,7 +6,7 @@ import android.animation.PropertyValuesHolder
 import android.content.Intent
 import android.os.Bundle
 import android.view.View
-import android.view.animation.AccelerateInterpolator
+import android.view.animation.PathInterpolator
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -80,9 +80,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private const val SPLASH_EXIT_DURATION_MS = 450L
-// The wallet mark fills ~40% of the icon view, so it needs this much to leave even a tall screen.
-private const val SPLASH_EXIT_SCALE = 16f
+// Same motion as the events-tracker splash: the mark breathes in a touch, then grows while the whole splash fades.
+private const val SPLASH_HOLD_MS = 900L
+private const val SPLASH_EXIT_MS = 600L
+private const val SPLASH_BREATHE_SCALE = 1.06f
+private const val SPLASH_EXIT_SCALE = SPLASH_BREATHE_SCALE * 1.5f
 
 class MainActivity : ComponentActivity() {
     private val onboarding: OnboardingWizard by viewModels()
@@ -203,22 +205,33 @@ class MainActivity : ComponentActivity() {
 
         splashScreen.setOnExitAnimationListener { splashScreenView ->
             val icon = splashScreenView.iconView
-            // Scale and fade the mark only; the charcoal backdrop fades over the last stretch so the
-            // home screen is revealed behind a mark that has already gone, with no jump at the end.
             icon.setLayerType(View.LAYER_TYPE_HARDWARE, null)
             icon.pivotX = icon.width / 2f
             icon.pivotY = icon.height / 2f
-            val scaleUp = ObjectAnimator.ofPropertyValuesHolder(
+            // Hold: the mark swells 6% with an ease-in-out, so the splash feels alive rather than frozen.
+            val breathe = ObjectAnimator.ofPropertyValuesHolder(
                 icon,
-                PropertyValuesHolder.ofFloat(View.SCALE_X, 1f, SPLASH_EXIT_SCALE),
-                PropertyValuesHolder.ofFloat(View.SCALE_Y, 1f, SPLASH_EXIT_SCALE),
-                PropertyValuesHolder.ofFloat(View.ALPHA, 1f, 1f, 0f),
+                PropertyValuesHolder.ofFloat(View.SCALE_X, 1f, SPLASH_BREATHE_SCALE),
+                PropertyValuesHolder.ofFloat(View.SCALE_Y, 1f, SPLASH_BREATHE_SCALE),
+            ).apply {
+                duration = SPLASH_HOLD_MS
+                interpolator = PathInterpolator(0.42f, 0f, 0.58f, 1f)
+            }
+            // Exit: the mark grows 1.5× while the whole splash fades, on an ease-in-out cubic, so the motion
+            // slows to rest as the home screen comes through instead of being cut off at full speed.
+            val grow = ObjectAnimator.ofPropertyValuesHolder(
+                icon,
+                PropertyValuesHolder.ofFloat(View.SCALE_X, SPLASH_BREATHE_SCALE, SPLASH_EXIT_SCALE),
+                PropertyValuesHolder.ofFloat(View.SCALE_Y, SPLASH_BREATHE_SCALE, SPLASH_EXIT_SCALE),
             )
-            val fadeOut = ObjectAnimator.ofFloat(splashScreenView.view, View.ALPHA, 1f, 1f, 0f)
+            val fade = ObjectAnimator.ofFloat(splashScreenView.view, View.ALPHA, 1f, 0f)
+            val exit = AnimatorSet().apply {
+                playTogether(grow, fade)
+                duration = SPLASH_EXIT_MS
+                interpolator = PathInterpolator(0.645f, 0.045f, 0.355f, 1f)
+            }
             AnimatorSet().apply {
-                playTogether(scaleUp, fadeOut)
-                duration = SPLASH_EXIT_DURATION_MS
-                interpolator = AccelerateInterpolator(1.5f)
+                playSequentially(breathe, exit)
                 doOnEnd { splashScreenView.remove() }
                 start()
             }

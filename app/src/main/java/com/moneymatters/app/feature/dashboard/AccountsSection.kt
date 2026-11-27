@@ -20,7 +20,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.moneymatters.app.core.money.formatInr
 import com.moneymatters.app.ui.components.AccountCardFace
@@ -130,7 +129,7 @@ private fun AccountContext(card: AccountCard, onAction: () -> Unit) {
                         trailing = {
                             Column(horizontalAlignment = Alignment.End) {
                                 Text(fd.accrued.formatInr(signed = true), style = MoneyTheme.type.metricTable.copy(fontSize = MoneyTheme.type.ledgerMono.fontSize), color = c.ink, softWrap = false)
-                                Text("accrued", style = MoneyTheme.type.metricDelta.copy(fontWeight = FontWeight.Normal), color = c.muted)
+                                Text("accrued", style = MoneyTheme.type.bodySm.copy(fontSize = MoneyTheme.type.metricDelta.fontSize), color = c.muted)
                             }
                         },
                     )

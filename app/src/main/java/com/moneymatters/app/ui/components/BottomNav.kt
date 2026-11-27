@@ -22,6 +22,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.moneymatters.app.ui.theme.MoneyTheme
 
@@ -29,9 +30,10 @@ import com.moneymatters.app.ui.theme.MoneyTheme
 data class NavItem(val label: String, val icon: ImageVector)
 
 /**
- * Floating bottom bar. The active item sits on an anchor pill; inactive items are muted.
- * The surface is a near-opaque pearl; true backdrop blur is not available in Compose without
- * extra libraries, and DESIGN.md allows a solid fallback.
+ * Floating bottom bar on a module surface with a hairline. The active item is ink on a soft
+ * track pill; inactive items are muted. Choosing a view is structure, so it stays quiet.
+ * True backdrop blur is not available in Compose without extra libraries, and DESIGN.md
+ * allows a solid fallback.
  */
 @Composable
 fun MoneyBottomBar(
@@ -42,15 +44,15 @@ fun MoneyBottomBar(
 ) {
     val c = MoneyTheme.colors
     val shape = MoneyTheme.shapes.xl
-    val glass = if (c.isDark) c.surfaceLow.copy(alpha = 0.98f) else Color(0xFFF7F7F8).copy(alpha = 0.98f)
+    val glass = c.surfaceLow.copy(alpha = 0.98f)
     Row(
         modifier = modifier
             .fillMaxWidth()
             .height(70.dp)
-            .softShadow(shape, strength = 2f)
+            .then(if (c.isDark) Modifier else Modifier.softShadow(shape, strength = 2f))
             .clip(shape)
             .background(glass)
-            .border(1.dp, if (c.isDark) c.outline else Color.White.copy(alpha = 0.9f), shape)
+            .border(1.dp, c.outline, shape)
             .padding(horizontal = 6.dp)
             .selectableGroup(),
         horizontalArrangement = Arrangement.SpaceAround,
@@ -58,18 +60,18 @@ fun MoneyBottomBar(
     ) {
         items.forEachIndexed { i, item ->
             val on = i == selected
-            val fg = if (on) c.onAnchor else c.muted
+            val fg = if (on) c.ink else c.muted
             Column(
                 modifier = Modifier
                     .size(64.dp, 54.dp)
                     .clip(RoundedCornerShape(20.dp))
-                    .background(if (on) c.anchor else Color.Transparent)
+                    .background(if (on) c.surfaceHigh else Color.Transparent)
                     .selectable(selected = on, role = Role.Tab, onClick = { onSelect(i) }),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
             ) {
                 Icon(item.icon, null, tint = fg, modifier = Modifier.size(20.dp))
-                Text(item.label, style = MoneyTheme.type.metricDelta.copy(fontWeight = MoneyTheme.type.labelRegular.fontWeight, fontSize = MoneyTheme.type.metricDelta.fontSize * 0.9f), color = fg)
+                Text(item.label, style = MoneyTheme.type.labelBadge.copy(fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium), color = fg)
             }
         }
     }
