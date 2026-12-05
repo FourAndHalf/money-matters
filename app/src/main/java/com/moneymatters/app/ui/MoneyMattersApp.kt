@@ -1,6 +1,14 @@
 package com.moneymatters.app.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -66,6 +74,7 @@ import com.moneymatters.app.feature.widget.LaunchTarget
 import com.moneymatters.app.feature.transactions.EditEntryScreen
 import com.moneymatters.app.feature.transactions.TransactionDetailScreen
 import com.moneymatters.app.feature.transactions.TransactionsScreen
+import com.moneymatters.app.feature.transactions.TxnStatus
 import com.moneymatters.app.ui.components.MoneyBottomBar
 import com.moneymatters.app.ui.components.NavItem
 import com.moneymatters.app.ui.components.QuickAddFab
@@ -137,6 +146,7 @@ fun MoneyMattersApp(books: BooksState, quickAdd: QuickAddViewModel, quickAddPref
         val openDeposit = openDepositId?.let { investState?.depositDetails?.get(it) }
         val openSip = openSipId?.let { investState?.sipDetails?.get(it) }
         LaunchedEffect(openHoldingId, openDepositId, openSipId) { invest.clearManageError() }
+        LaunchedEffect(openTransactionId) { quickAdd.clearDeleteError() }
         when {
             settings.cardEdit != null -> {
                 BackHandler { settings.cancelEditCard() }
@@ -290,10 +300,19 @@ fun MoneyMattersApp(books: BooksState, quickAdd: QuickAddViewModel, quickAddPref
             }
             openTransaction != null -> {
                 BackHandler { openTransactionId = null }
-                TransactionDetailScreen(openTransaction, onBack = { openTransactionId = null }, onEdit = { quickAdd.startEdit(openTransaction.id) },
+                TransactionDetailScreen(
+                    openTransaction,
+                    onBack = { openTransactionId = null },
+                    onEdit = { quickAdd.startEdit(openTransaction.id) },
                     onMakeRecurring = recurring?.let { r ->
                         { r.startFromTransaction(openTransaction.id) { ok -> if (ok) { openTransactionId = null; moreOnRecurring = true; showMore = true } } }
                     },
+                    onDelete = if (openTransaction.status == TxnStatus.Draft) {
+                        { quickAdd.deleteDraft(openTransaction.id) { openTransactionId = null } }
+                    } else {
+                        null
+                    },
+                    error = quickAdd.deleteError,
                 )
             }
             showQuickAdd -> {
@@ -328,54 +347,69 @@ fun MoneyMattersApp(books: BooksState, quickAdd: QuickAddViewModel, quickAddPref
                 MoreScreen(settings, onClose = { showMore = false; moreOnRecurring = false }, startOnRecurring = moreOnRecurring, onOpenClose = { showClose = true }, recurring = recurring, budgets = budgets, reports = reports, loans = loans)
             }
             else -> {
-                when (tab) {
-                    0 -> HomeScreen(
-                        books.home,
-                        onOpenAccounts = { tab = ACCOUNTS_TAB },
-                        onOpenAccount = { id -> openAccountId = id },
-                        onEditCard = { settings.startEditCard(it.id, it.name, it.cardLimit, it.statementDay) },
-                        onTogglePin = { settings.setPinned(it.id, !it.isPinned) },
-                        onOpenTransactions = { tab = TXNS_TAB },
-                        onOpenTransaction = { id -> openTransactionId = id },
-                        onOpenSettings = { showSettings = true },
-                        // Clears the floating bar and Quick Add.
-                        contentPadding = PaddingValues(bottom = 132.dp),
-                    )
-                    TXNS_TAB -> TransactionsScreen(
-                        transactions,
-                        onOpenTransaction = { id -> openTransactionId = id },
-                        contentPadding = PaddingValues(bottom = 132.dp),
-                        accountantMode = settings.prefs.accountantMode,
-                    )
-                    ACCOUNTS_TAB -> AccountsScreen(
-                        accounts,
-                        onOpenAccount = { id -> openAccountId = id },
-                        onEditCard = { settings.startEditCard(it.id, it.name, it.cardLimit, it.statementDay) },
-                        onTogglePin = { settings.setPinned(it.id, !it.isPinned) },
-                        contentPadding = PaddingValues(bottom = 132.dp),
-                    )
-                    INVEST_TAB -> investState?.let {
-                        InvestScreen(
-                            it,
-                            onOpenHolding = { id -> openHoldingId = id },
-                            onAllot = { id -> invest.startAllot(id); investOverlay = InvestOverlay.Allot },
-                            onNewSip = { invest.startSip(); investOverlay = InvestOverlay.NewSip },
-                            onOpenPrices = { showPrices = true },
-                            onOpenGains = { showGains = true },
-                            onOpenMarkets = { showMarkets = true },
-                            onNudgeTarget = invest::nudgeTarget,
-                            onOpenSip = { id -> openSipId = id },
-                            onOpenDeposit = { id -> openDepositId = id },
-                            onCancelOrder = invest::cancelOrder,
+                AnimatedContent(
+                    targetState = tab,
+                    modifier = Modifier.fillMaxSize(),
+                    transitionSpec = {
+                        val forward = targetState > initialState
+                        val enter = fadeIn(tween(220, easing = FastOutSlowInEasing)) +
+                            slideInHorizontally(tween(220, easing = FastOutSlowInEasing)) { if (forward) it / 12 else -it / 12 }
+                        val exit = fadeOut(tween(160, easing = FastOutSlowInEasing)) +
+                            slideOutHorizontally(tween(160, easing = FastOutSlowInEasing)) { if (forward) -it / 12 else it / 12 }
+                        enter togetherWith exit
+                    },
+                    label = "tabTransition",
+                ) { currentTab ->
+                    when (currentTab) {
+                        0 -> HomeScreen(
+                            books.home,
+                            onOpenAccounts = { tab = ACCOUNTS_TAB },
+                            onOpenAccount = { id -> openAccountId = id },
+                            onEditCard = { settings.startEditCard(it.id, it.name, it.cardLimit, it.statementDay) },
+                            onTogglePin = { settings.setPinned(it.id, !it.isPinned) },
+                            onOpenTransactions = { tab = TXNS_TAB },
+                            onOpenTransaction = { id -> openTransactionId = id },
+                            onOpenSettings = { showSettings = true },
+                            // Clears the floating bar and Quick Add.
                             contentPadding = PaddingValues(bottom = 132.dp),
                         )
+                        TXNS_TAB -> TransactionsScreen(
+                            transactions,
+                            onOpenTransaction = { id -> openTransactionId = id },
+                            contentPadding = PaddingValues(bottom = 132.dp),
+                            accountantMode = settings.prefs.accountantMode,
+                        )
+                        ACCOUNTS_TAB -> AccountsScreen(
+                            accounts,
+                            onOpenAccount = { id -> openAccountId = id },
+                            onEditCard = { settings.startEditCard(it.id, it.name, it.cardLimit, it.statementDay) },
+                            onTogglePin = { settings.setPinned(it.id, !it.isPinned) },
+                            contentPadding = PaddingValues(bottom = 132.dp),
+                        )
+                        INVEST_TAB -> investState?.let {
+                            InvestScreen(
+                                it,
+                                onOpenHolding = { id -> openHoldingId = id },
+                                onAllot = { id -> invest.startAllot(id); investOverlay = InvestOverlay.Allot },
+                                onNewSip = { invest.startSip(); investOverlay = InvestOverlay.NewSip },
+                                onOpenPrices = { showPrices = true },
+                                onOpenGains = { showGains = true },
+                                onOpenMarkets = { showMarkets = true },
+                                onNudgeTarget = invest::nudgeTarget,
+                                onOpenSip = { id -> openSipId = id },
+                                onOpenDeposit = { id -> openDepositId = id },
+                                onCancelOrder = invest::cancelOrder,
+                                contentPadding = PaddingValues(bottom = 132.dp),
+                            )
+                        }
+                        else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Text(
+                                "${Tabs[currentTab].label} is not built yet",
+                                style = MoneyTheme.type.bodyMd,
+                                color = c.muted,
+                            )
+                        }
                     }
-                    else -> Text(
-                        "${Tabs[tab].label} is not built yet",
-                        style = MoneyTheme.type.bodyMd,
-                        color = c.muted,
-                        modifier = Modifier.align(Alignment.Center),
-                    )
                 }
                 Box(
                     Modifier

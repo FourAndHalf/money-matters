@@ -1,5 +1,7 @@
 package com.moneymatters.app.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -16,6 +18,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -60,12 +63,13 @@ fun MoneyBottomBar(
     ) {
         items.forEachIndexed { i, item ->
             val on = i == selected
-            val fg = if (on) c.ink else c.muted
+            val fg by animateColorAsState(if (on) c.ink else c.muted, tween(220), label = "tabFg")
+            val bg by animateColorAsState(if (on) c.surfaceHigh else Color.Transparent, tween(220), label = "tabBg")
             Column(
                 modifier = Modifier
                     .size(64.dp, 54.dp)
                     .clip(RoundedCornerShape(20.dp))
-                    .background(if (on) c.surfaceHigh else Color.Transparent)
+                    .background(bg)
                     .selectable(selected = on, role = Role.Tab, onClick = { onSelect(i) }),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),

@@ -234,4 +234,36 @@ class LedgerRepositoryTest {
         spend(amount = 50.rupees)
         assertEquals((-50).rupees, repo.accountBalance(bank))
     }
+
+    @Test fun `deleteDraft removes a draft and its postings and logs the deletion`() = runBlocking {
+        val id = spend(amount = 250.rupees, status = TransactionStatus.Draft)
+        repo.deleteDraft(id)
+        assertEquals(null, db.ledgerDao().getTransaction(id))
+        assertEquals(emptyList<PostingEntity>(), db.ledgerDao().getPostingsForTransaction(id))
+        val audit = repo.auditLogFor(id).first()
+        assertEquals(listOf("Created", "Deleted"), audit.map { it.action })
+    }
+
+    @Test fun `deleteDraft refuses non-draft transactions`() {
+        val postedId = spend(amount = 100.rupees, status = TransactionStatus.Posted)
+        assertThrows(IllegalLifecycleTransitionException::class.java) {
+            runBlocking { repo.deleteDraft(postedId) }
+        }
+        runBlocking {
+            assertEquals(TransactionStatus.Posted, db.ledgerDao().getTransaction(postedId)!!.status)
+        }
+    }
+
+    @Test fun `deleteDraft refuses a draft in a closed period`() {
+        val id = spend(amount = 100.rupees, status = TransactionStatus.Draft)
+        runBlocking {
+            db.ledgerDao().insertClosedPeriod(ClosedPeriodEntity("2026-10-01", "2026-10-31", 0L, "", "hash", ""))
+        }
+        assertThrows(ClosedPeriodException::class.java) {
+            runBlocking { repo.deleteDraft(id) }
+        }
+        runBlocking {
+            assertEquals(TransactionStatus.Draft, db.ledgerDao().getTransaction(id)!!.status)
+        }
+    }
 }

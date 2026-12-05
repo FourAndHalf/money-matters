@@ -41,6 +41,31 @@ class QuickAddViewModel(
     var editForm by mutableStateOf<EditEntryForm?>(null)
     var editError by mutableStateOf<String?>(null)
         private set
+    var deleteError by mutableStateOf<String?>(null)
+        private set
+
+    fun clearDeleteError() {
+        deleteError = null
+    }
+
+    /** Permanently removes a Draft transaction through [LedgerRepository.deleteDraft]. */
+    fun deleteDraft(transactionId: String, onDeleted: () -> Unit) {
+        if (isSaving) return
+        viewModelScope.launch {
+            isSaving = true
+            deleteError = null
+            try {
+                repo.deleteDraft(transactionId)
+                onDeleted()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                deleteError = e.message ?: "Couldn't delete the draft."
+            } finally {
+                isSaving = false
+            }
+        }
+    }
 
     fun startEdit(transactionId: String) {
         editError = null
