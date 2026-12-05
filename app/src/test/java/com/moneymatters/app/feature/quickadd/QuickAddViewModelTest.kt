@@ -90,4 +90,30 @@ class QuickAddViewModelTest {
         model.reset()
         assertEquals("", model.form.payee)
     }
+
+    @Test fun `deleteDraft deletes a draft transaction and invokes onDeleted`() = runBlocking {
+        model.form = model.form.copy(payee = "Draft coffee", amount = 150.rupees, toAccountId = dining, fromAccountId = bank)
+        model.save(asDraft = true) {}
+        idle()
+        val draftId = repo.transactions().first().first { it.payee == "Draft coffee" }.id
+        var deleted = false
+        model.deleteDraft(draftId) { deleted = true }
+        idle()
+        assertTrue(deleted)
+        assertEquals(null, model.deleteError)
+        assertEquals(null, repo.transaction(draftId))
+    }
+
+    @Test fun `deleteDraft reports an error for a posted transaction`() = runBlocking {
+        model.form = model.form.copy(payee = "Posted coffee", amount = 150.rupees, toAccountId = dining, fromAccountId = bank)
+        model.save(asDraft = false) {}
+        idle()
+        val postedId = repo.transactions().first().first { it.payee == "Posted coffee" }.id
+        var deleted = false
+        model.deleteDraft(postedId) { deleted = true }
+        idle()
+        assertFalse(deleted)
+        assertTrue(model.deleteError != null)
+        assertTrue(repo.transaction(postedId) != null)
+    }
 }

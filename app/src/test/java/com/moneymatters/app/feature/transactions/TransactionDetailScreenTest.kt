@@ -46,6 +46,21 @@ class TransactionDetailScreenTest {
         assertTrue(edited)
     }
 
+    @Test fun `a draft transaction asks before deleting`() {
+        var deleted = false
+        compose.setContent { MoneyMattersTheme { TransactionDetailScreen(SampleTransactions.byId.getValue("t3"), onBack = {}, onDelete = { deleted = true }) } }
+        compose.onNodeWithText("Delete draft").performClick()
+        assertTrue(!deleted)
+        compose.onNodeWithText("Delete this draft?").assertIsDisplayed()
+        compose.onNodeWithText("Delete").performClick()
+        assertTrue(deleted)
+    }
+
+    @Test fun `a posted transaction does not offer delete draft`() {
+        compose.setContent { MoneyMattersTheme { TransactionDetailScreen(SampleTransactions.byId.getValue("t1"), onBack = {}, onDelete = {}) } }
+        compose.onNodeWithText("Delete draft").assertDoesNotExist()
+    }
+
     @Test fun `a reconciled transaction asks before reversing`() {
         var reversed = false
         compose.setContent { MoneyMattersTheme { TransactionDetailScreen(SampleTransactions.byId.getValue("t7"), onBack = {}, onReverse = { reversed = true }) } }

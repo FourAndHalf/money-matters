@@ -187,6 +187,20 @@ class LedgerRepository(
     }
 
     /**
+     * Permanently removes a Draft entry and its postings, recording an audit entry.
+     * Non-draft entries and drafts in closed months are refused.
+     */
+    suspend fun deleteDraft(transactionId: String) = database.withTransaction {
+        val entry = requireTransaction(transactionId)
+        if (entry.status != TransactionStatus.Draft) {
+            throw IllegalLifecycleTransitionException(
+                "\"${entry.payee}\" on ${entry.date} is ${entry.status.name.lowercase()}, not a draft, so it can't be deleted here",
+            )
+        }
+        deleteEntries(listOf(transactionId), "Draft deleted")
+    }
+
+    /**
      * Permanently removes Draft or Posted entries, with their postings, so they disappear from every list, journal and balance.
      * Reconciled and closed-month entries are immutable and are refused (reverse those instead), and one failure refuses them all.
      * Each deletion leaves a line in the audit log: the log itself is never trimmed.

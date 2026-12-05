@@ -197,4 +197,18 @@ class MoneyMattersAppNavigationTest {
         compose.onNodeWithText("Principal (₹)").assertIsDisplayed()
         compose.onNodeWithText("Add investment").assertIsDisplayed()
     }
+
+    @Test fun `switching forward and backward between tabs lands on each screen`() {
+        compose.setContent {
+            MoneyMattersTheme { MoneyMattersApp(SampleBooks.state, quickAddModel(), quickAddPrefs(), settingsModel(), investModel(), closeModel()) }
+        }
+        compose.onNodeWithText("Txns").performClick()
+        compose.onNodeWithText("Transactions").assertIsDisplayed()
+
+        compose.onNodeWithText("Accounts").performClick()
+        compose.onNodeWithText("Net worth").assertIsDisplayed()
+
+        compose.onNodeWithText("Home").performClick()
+        compose.onAllNodesWithText("View all")[0].assertIsDisplayed()
+    }
 }

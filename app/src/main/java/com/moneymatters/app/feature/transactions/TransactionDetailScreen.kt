@@ -25,6 +25,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.moneymatters.app.core.money.formatInr
+import com.moneymatters.app.ui.components.ConfirmDialog
 import com.moneymatters.app.ui.components.DetailTopBar
 import com.moneymatters.app.ui.components.InnerPanel
 import com.moneymatters.app.ui.components.PostingLineRow
@@ -54,11 +55,14 @@ fun TransactionDetailScreen(
     onReverse: () -> Unit = {},
     onPriorPeriodAdjustment: () -> Unit = {},
     onMakeRecurring: (() -> Unit)? = null,
+    onDelete: (() -> Unit)? = null,
+    error: String? = null,
     contentPadding: PaddingValues = PaddingValues(),
 ) {
     val margin = MoneyTheme.spacing.margin
     val status = WindowInsets.statusBars.asPaddingValues()
     var confirmingReverse by remember { mutableStateOf(false) }
+    var confirmingDelete by remember { mutableStateOf(false) }
 
     Column(modifier.fillMaxSize()) {
         Column(Modifier.padding(top = status.calculateTopPadding() + contentPadding.calculateTopPadding())) {
@@ -81,6 +85,9 @@ fun TransactionDetailScreen(
                 .padding(horizontal = margin, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            if (error != null) {
+                Text(error, style = MoneyTheme.type.bodySm, color = MoneyTheme.colors.negative)
+            }
             if (onMakeRecurring != null && detail.status != TxnStatus.Draft) {
                 Pill("Make recurring", onMakeRecurring, style = PillStyle.Secondary, modifier = Modifier.fillMaxWidth(), height = 44.dp)
             }
@@ -89,7 +96,20 @@ fun TransactionDetailScreen(
                 TxnAction.Reverse -> Pill("Reverse", { confirmingReverse = true }, style = PillStyle.Destructive, modifier = Modifier.fillMaxWidth(), height = 48.dp)
                 TxnAction.PriorPeriodAdjustment -> Pill("Post prior-period adjustment", onPriorPeriodAdjustment, style = PillStyle.Primary, modifier = Modifier.fillMaxWidth(), height = 48.dp)
             }
+            if (detail.status == TxnStatus.Draft && onDelete != null) {
+                Pill("Delete draft", { confirmingDelete = true }, style = PillStyle.Destructive, modifier = Modifier.fillMaxWidth(), height = 44.dp)
+            }
         }
+    }
+
+    if (confirmingDelete && onDelete != null) {
+        ConfirmDialog(
+            title = "Delete this draft?",
+            text = "This permanently removes \"${detail.payee}\" and its postings. It can't be undone.",
+            confirmLabel = "Delete",
+            onConfirm = onDelete,
+            onDismiss = { confirmingDelete = false },
+        )
     }
 
     if (confirmingReverse) {
