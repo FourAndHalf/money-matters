@@ -26,18 +26,26 @@ object MoneyTheme {
         @Composable @ReadOnlyComposable get() = LocalMoneyShapes.current
     val spacing: MoneySpacing
         @Composable @ReadOnlyComposable get() = LocalMoneySpacing.current
+    val motion: MoneyMotion
+        @Composable @ReadOnlyComposable get() = LocalMoneyMotion.current
+    val reducedMotion: Boolean
+        @Composable @ReadOnlyComposable get() = LocalReducedMotion.current
 }
 
 @Composable
 fun MoneyMattersTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
+    reducedMotion: Boolean = rememberSystemReducedMotion(),
     content: @Composable () -> Unit,
 ) {
     val colors = if (darkTheme) DarkMoneyColors else LightMoneyColors
     val type = MoneyTypography()
+    val motion = MoneyMotion()
     CompositionLocalProvider(
         LocalMoneyColors provides colors,
         LocalMoneyTypography provides type,
+        LocalMoneyMotion provides motion,
+        LocalReducedMotion provides reducedMotion,
     ) {
         // Material 3 is mapped from the same tokens so stock components (sheets, dialogs, text fields) match.
         MaterialTheme(

@@ -1,5 +1,13 @@
 package com.moneymatters.app.feature.transactions
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,10 +21,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -37,6 +42,8 @@ import com.moneymatters.app.ui.components.PostingLineRow
 import com.moneymatters.app.ui.components.ListRow
 import com.moneymatters.app.ui.components.Module
 import com.moneymatters.app.ui.components.ModuleHeader
+import com.moneymatters.app.ui.components.MoneyDropdownMenu
+import com.moneymatters.app.ui.components.MoneyDropdownMenuItem
 import com.moneymatters.app.ui.components.Pill
 import com.moneymatters.app.ui.components.PillStyle
 import com.moneymatters.app.ui.components.RowDivider
@@ -136,45 +143,59 @@ fun TransactionsScreen(
                 )
             }
         }
-        when (view) {
-            TxnView.List -> visibleGroups.forEach { group ->
-                item(group.dateLabel) {
-                    Column(Modifier.padding(horizontal = margin)) {
-                        DayModule(group, mode, onOpenTransaction)
-                    }
-                }
-            }
-            TxnView.Calendar -> {
-                item("calendar") {
-                    Column(Modifier.padding(horizontal = margin)) {
-                        Module {
-                            ActivityCalendar(
-                                month, dayNets(visibleGroups), selectedDay, today,
-                                canPrev = visibleGroups.any { g -> g.date?.let { YearMonth.from(it) < month } == true },
-                                canNext = month < latestMonth,
-                                onPrev = { month = month.minusMonths(1); selectedDay = null },
-                                onNext = { month = month.plusMonths(1); selectedDay = null },
-                                onSelect = { selectedDay = it },
-                            )
+        item("view-content") {
+            val motion = MoneyTheme.motion
+            val reducedMotion = MoneyTheme.reducedMotion
+            AnimatedContent(
+                targetState = view,
+                transitionSpec = {
+                    if (reducedMotion) {
+                        fadeIn(motion.reducedFade) togetherWith fadeOut(motion.reducedFade)
+                    } else {
+                        val forward = targetState.ordinal > initialState.ordinal
+                        val enter = fadeIn(motion.mediumFade) + slideInHorizontally(motion.snappyIntOffset) { width ->
+                            val shift = (width * 0.04f).toInt()
+                            if (forward) shift else -shift
                         }
-                    }
-                }
-                item("day") {
-                    Column(Modifier.padding(horizontal = margin)) {
-                        val group = selectedDay?.let { d -> visibleGroups.firstOrNull { it.date == d } }
-                        when {
-                            group != null -> DayModule(group, mode, onOpenTransaction)
-                            selectedDay != null -> Text("Nothing on ${selectedDay!!.format(DayMonthLong)}.", style = MoneyTheme.type.bodyMd, color = MoneyTheme.colors.muted)
-                            else -> Text("Tap a day to see its entries.", style = MoneyTheme.type.bodyMd, color = MoneyTheme.colors.muted)
+                        val exit = fadeOut(motion.fastFade) + slideOutHorizontally(motion.snappyIntOffset) { width ->
+                            val shift = (width * 0.04f).toInt()
+                            if (forward) -shift else shift
                         }
+                        enter togetherWith exit
+                    }
+                },
+                label = "txnViewTransition",
+            ) { activeView ->
+                Column(
+                    Modifier.padding(horizontal = margin),
+                    verticalArrangement = Arrangement.spacedBy(MoneyTheme.spacing.gutter),
+                ) {
+                    when (activeView) {
+                        TxnView.List -> visibleGroups.forEach { group ->
+                            DayModule(group, mode, onOpenTransaction)
+                        }
+                        TxnView.Calendar -> {
+                            Module {
+                                ActivityCalendar(
+                                    month, dayNets(visibleGroups), selectedDay, today,
+                                    canPrev = visibleGroups.any { g -> g.date?.let { YearMonth.from(it) < month } == true },
+                                    canNext = month < latestMonth,
+                                    onPrev = { month = month.minusMonths(1); selectedDay = null },
+                                    onNext = { month = month.plusMonths(1); selectedDay = null },
+                                    onSelect = { selectedDay = it },
+                                )
+                            }
+                            val group = selectedDay?.let { d -> visibleGroups.firstOrNull { it.date == d } }
+                            when {
+                                group != null -> DayModule(group, mode, onOpenTransaction)
+                                selectedDay != null -> Text("Nothing on ${selectedDay!!.format(DayMonthLong)}.", style = MoneyTheme.type.bodyMd, color = MoneyTheme.colors.muted)
+                                else -> Text("Tap a day to see its entries.", style = MoneyTheme.type.bodyMd, color = MoneyTheme.colors.muted)
+                            }
+                        }
+                        TxnView.Weekly -> PeriodsModule(weeklyRows(visibleGroups), "Weeks") { r -> "${r.start.format(DayMonthShort)} – ${r.end.format(DayMonthShort)}" }
+                        TxnView.Monthly -> PeriodsModule(monthlyRows(visibleGroups), "Months") { r -> r.start.format(MonthYear) }
                     }
                 }
-            }
-            TxnView.Weekly -> item("weekly") {
-                Column(Modifier.padding(horizontal = margin)) { PeriodsModule(weeklyRows(visibleGroups), "Weeks") { r -> "${r.start.format(DayMonthShort)} – ${r.end.format(DayMonthShort)}" } }
-            }
-            TxnView.Monthly -> item("monthly") {
-                Column(Modifier.padding(horizontal = margin)) { PeriodsModule(monthlyRows(visibleGroups), "Months") { r -> r.start.format(MonthYear) } }
             }
         }
     }
@@ -236,10 +257,18 @@ private fun AccountFilterPill(accounts: List<String>, selected: String?, onSelec
     var expanded by remember { mutableStateOf(false) }
     Box {
         Pill(selected ?: "All accounts", { expanded = true }, height = 40.dp, trailingIcon = MoneyIcons.ChevronDown)
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            DropdownMenuItem(text = { Text("All accounts") }, onClick = { onSelect(null); expanded = false })
+        MoneyDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            MoneyDropdownMenuItem(
+                text = "All accounts",
+                selected = selected == null,
+                onClick = { onSelect(null); expanded = false },
+            )
             accounts.forEach { account ->
-                DropdownMenuItem(text = { Text(account) }, onClick = { onSelect(account); expanded = false })
+                MoneyDropdownMenuItem(
+                    text = account,
+                    selected = selected == account,
+                    onClick = { onSelect(account); expanded = false },
+                )
             }
         }
     }
@@ -264,16 +293,34 @@ private fun SuspenseModule(state: TransactionsState, onOpenTransaction: (String)
 
 @Composable
 private fun DayModule(group: DayGroup, mode: JournalMode, onOpenTransaction: (String) -> Unit) {
+    val motion = MoneyTheme.motion
+    val reducedMotion = MoneyTheme.reducedMotion
     Module {
         Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text(group.dateLabel, style = MoneyTheme.type.headlineMd, color = MoneyTheme.colors.ink)
             Text(group.total.formatInr(signed = true), style = MoneyTheme.type.metricTable, color = MoneyTheme.colors.ink, softWrap = false)
         }
-        when (mode) {
-            JournalMode.Everyday -> group.items.forEachIndexed { i, txn ->
-                SummaryRow(txn, onOpenTransaction, divider = i < group.items.lastIndex)
+        AnimatedContent(
+            targetState = mode,
+            transitionSpec = {
+                if (reducedMotion) {
+                    fadeIn(motion.reducedFade) togetherWith fadeOut(motion.reducedFade)
+                } else {
+                    val enter = fadeIn(motion.mediumFade) + slideInVertically(motion.snappyIntOffset) { it / 16 }
+                    val exit = fadeOut(motion.fastFade) + slideOutVertically(motion.snappyIntOffset) { -it / 16 }
+                    enter togetherWith exit
+                }
+            },
+            label = "journalModeTransition",
+        ) { currentMode ->
+            Column {
+                when (currentMode) {
+                    JournalMode.Everyday -> group.items.forEachIndexed { i, txn ->
+                        SummaryRow(txn, onOpenTransaction, divider = i < group.items.lastIndex)
+                    }
+                    JournalMode.Accountant -> AccountantPanel(group)
+                }
             }
-            JournalMode.Accountant -> AccountantPanel(group)
         }
     }
 }

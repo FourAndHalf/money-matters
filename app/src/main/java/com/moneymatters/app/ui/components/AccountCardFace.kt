@@ -1,7 +1,12 @@
 package com.moneymatters.app.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -13,6 +18,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -21,6 +28,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -88,13 +96,40 @@ fun BoxScope.AccountCardFace(
                     Text(glyph, style = t.metricCard, color = f.ink.copy(alpha = 0.7f))
                 }
                 if (onTogglePin != null) {
+                    val motion = MoneyTheme.motion
+                    val reducedMotion = MoneyTheme.reducedMotion
+                    val haptics = rememberMoneyHaptics()
+                    val interactionSource = remember { MutableInteractionSource() }
+                    val pinTint by animateColorAsState(
+                        targetValue = f.ink.copy(alpha = if (pinned) 0.9f else 0.6f),
+                        animationSpec = if (reducedMotion) snap() else motion.snappyColor,
+                        label = "pinTint",
+                    )
+                    val pinScale by animateFloatAsState(
+                        targetValue = if (!reducedMotion && pinned) 1.12f else 1f,
+                        animationSpec = if (reducedMotion) snap() else motion.snappy,
+                        label = "pinScale",
+                    )
                     Icon(
                         if (pinned) MoneyIcons.PinFilled else MoneyIcons.Pin,
                         contentDescription = if (pinned) "Unpin $name from Home" else "Pin $name to Home",
-                        tint = f.ink.copy(alpha = if (pinned) 0.9f else 0.6f),
+                        tint = pinTint,
                         modifier = Modifier
                             .size(20.dp)
-                            .clickable(role = Role.Button, onClick = onTogglePin),
+                            .pressScale(interactionSource, pressedScale = 0.88f)
+                            .graphicsLayer {
+                                scaleX = pinScale
+                                scaleY = pinScale
+                            }
+                            .clickable(
+                                interactionSource = interactionSource,
+                                indication = LocalIndication.current,
+                                role = Role.Button,
+                                onClick = {
+                                    haptics.tick()
+                                    onTogglePin()
+                                },
+                            ),
                     )
                 }
             }

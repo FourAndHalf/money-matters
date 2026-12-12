@@ -1,8 +1,16 @@
 package com.moneymatters.app.feature.settings
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -41,80 +49,120 @@ private enum class SettingsSection { Profile, Security, Accounts, Ai }
 @Composable
 fun SettingsScreen(viewModel: SettingsViewModel, onClose: () -> Unit, modifier: Modifier = Modifier) {
     var section by rememberSaveable { mutableStateOf<SettingsSection?>(null) }
+    val c = MoneyTheme.colors
+    val motion = MoneyTheme.motion
+    val reducedMotion = MoneyTheme.reducedMotion
 
-    section?.let {
-        BackHandler { section = null }
-        when (it) {
-            SettingsSection.Profile -> ProfileSettingsScreen(viewModel, onBack = { section = null })
-            SettingsSection.Security -> SecuritySettingsScreen(viewModel, onBack = { section = null })
-            SettingsSection.Accounts -> AccountsEditorScreen(viewModel, onBack = { section = null })
-            SettingsSection.Ai -> AiSettingsScreen(viewModel, onBack = { section = null })
-        }
-        return
-    }
-
-    val margin = MoneyTheme.spacing.margin
-    val status = WindowInsets.statusBars.asPaddingValues()
-    Column(modifier.fillMaxSize()) {
-        Column(Modifier.padding(top = status.calculateTopPadding())) {
-            DetailTopBar(title = "Settings", onBack = onClose)
-        }
-        LazyColumn(
-            contentPadding = PaddingValues(start = margin, top = MoneyTheme.spacing.sm, end = margin, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(MoneyTheme.spacing.gutter),
-        ) {
-            item("profile") {
-                Module {
-                    SettingsRow("Profile", "Date of birth, month start day, tax regime") { section = SettingsSection.Profile }
-                    SettingsRow("Security", "Passcode, biometric, timeout", divider = false) { section = SettingsSection.Security }
+    AnimatedContent(
+        targetState = section,
+        modifier = modifier.fillMaxSize(),
+        transitionSpec = {
+            val pushing = targetState != null && initialState == null
+            val popping = targetState == null && initialState != null
+            val z = if (targetState != null) 1f else 0f
+            if (reducedMotion) {
+                ContentTransform(
+                    targetContentEnter = fadeIn(motion.reducedFade),
+                    initialContentExit = fadeOut(motion.reducedFade),
+                    targetContentZIndex = z,
+                )
+            } else {
+                when {
+                    pushing -> ContentTransform(
+                        targetContentEnter = slideInHorizontally(motion.navigationIntOffset) { it } + fadeIn(motion.mediumFade),
+                        initialContentExit = slideOutHorizontally(motion.navigationIntOffset) { -(it * 0.15f).toInt() } + fadeOut(motion.fastFade),
+                        targetContentZIndex = z,
+                    )
+                    popping -> ContentTransform(
+                        targetContentEnter = slideInHorizontally(motion.navigationIntOffset) { -(it * 0.15f).toInt() } + fadeIn(motion.mediumFade),
+                        initialContentExit = slideOutHorizontally(motion.navigationIntOffset) { it } + fadeOut(motion.fastFade),
+                        targetContentZIndex = z,
+                    )
+                    else -> ContentTransform(
+                        targetContentEnter = fadeIn(motion.mediumFade),
+                        initialContentExit = fadeOut(motion.fastFade),
+                        targetContentZIndex = z,
+                    )
                 }
             }
-            item("accounts") {
-                Module {
-                    SettingsRow("Accounts & categories", "Add, rename, archive, delete, mark essentials", divider = false) { section = SettingsSection.Accounts }
+        },
+        label = "settingsSectionTransition",
+    ) { currentSection ->
+        Box(Modifier.fillMaxSize().background(c.canvas)) {
+            if (currentSection != null) {
+                BackHandler(enabled = section == currentSection) { section = null }
+                when (currentSection) {
+                    SettingsSection.Profile -> ProfileSettingsScreen(viewModel, onBack = { section = null })
+                    SettingsSection.Security -> SecuritySettingsScreen(viewModel, onBack = { section = null })
+                    SettingsSection.Accounts -> AccountsEditorScreen(viewModel, onBack = { section = null })
+                    SettingsSection.Ai -> AiSettingsScreen(viewModel, onBack = { section = null })
                 }
-            }
-            item("display") {
-                Module {
-                    ModuleHeader("Display")
-                    ToggleRow("Accountant mode", "Dr/Cr columns on transaction rows", viewModel.prefs.accountantMode) { viewModel.prefs.accountantMode = it }
-                    ToggleRow(
-                        "Compact numbers",
-                        "₹2.4L instead of ₹2,40,000",
-                        viewModel.prefs.numberFormat == NumberFormat.Compact,
-                        divider = false,
-                    ) { viewModel.prefs.numberFormat = if (it) NumberFormat.Compact else NumberFormat.Full }
-                }
-            }
-            item("accountability") {
-                Module {
-                    ModuleHeader("Accountability", subtitle = "Not active until the impact prompt ships (Phase 3)")
-                    ToggleRow("Decision-tag prompts", "Ask need/want and planned/unplanned on every entry", viewModel.prefs.decisionTagPrompts, divider = false) {
-                        viewModel.prefs.decisionTagPrompts = it
+            } else {
+                val margin = MoneyTheme.spacing.margin
+                val status = WindowInsets.statusBars.asPaddingValues()
+                Column(Modifier.fillMaxSize()) {
+                    Column(Modifier.padding(top = status.calculateTopPadding())) {
+                        DetailTopBar(title = "Settings", onBack = onClose)
                     }
-                }
-            }
-            item("runway-prices") {
-                Module {
-                    SettingsRow("Runway", "Stress drops and liquidity tiers — coming in Phase 3", clickable = false)
-                    SettingsRow("Prices", "Sources, URLs and the weekly schedule — coming in Phase 2", divider = false, clickable = false)
-                }
-            }
-            item("ai") {
-                Module {
-                    SettingsRow("AI", "On/off, API key, payload preview — not active until the weekly review ships (Phase 4)", divider = false) {
-                        section = SettingsSection.Ai
+                    LazyColumn(
+                        contentPadding = PaddingValues(start = margin, top = MoneyTheme.spacing.sm, end = margin, bottom = 24.dp),
+                        verticalArrangement = Arrangement.spacedBy(MoneyTheme.spacing.gutter),
+                    ) {
+                        item("profile") {
+                            Module {
+                                SettingsRow("Profile", "Date of birth, month start day, tax regime") { section = SettingsSection.Profile }
+                                SettingsRow("Security", "Passcode, biometric, timeout", divider = false) { section = SettingsSection.Security }
+                            }
+                        }
+                        item("accounts") {
+                            Module {
+                                SettingsRow("Accounts & categories", "Add, rename, archive, delete, mark essentials", divider = false) { section = SettingsSection.Accounts }
+                            }
+                        }
+                        item("display") {
+                            Module {
+                                ModuleHeader("Display")
+                                ToggleRow("Accountant mode", "Dr/Cr columns on transaction rows", viewModel.prefs.accountantMode) { viewModel.prefs.accountantMode = it }
+                                ToggleRow(
+                                    "Compact numbers",
+                                    "₹2.4L instead of ₹2,40,000",
+                                    viewModel.prefs.numberFormat == NumberFormat.Compact,
+                                    divider = false,
+                                ) { viewModel.prefs.numberFormat = if (it) NumberFormat.Compact else NumberFormat.Full }
+                            }
+                        }
+                        item("accountability") {
+                            Module {
+                                ModuleHeader("Accountability", subtitle = "Not active until the impact prompt ships (Phase 3)")
+                                ToggleRow("Decision-tag prompts", "Ask need/want and planned/unplanned on every entry", viewModel.prefs.decisionTagPrompts, divider = false) {
+                                    viewModel.prefs.decisionTagPrompts = it
+                                }
+                            }
+                        }
+                        item("runway-prices") {
+                            Module {
+                                SettingsRow("Runway", "Stress drops and liquidity tiers — coming in Phase 3", clickable = false)
+                                SettingsRow("Prices", "Sources, URLs and the weekly schedule — coming in Phase 2", divider = false, clickable = false)
+                            }
+                        }
+                        item("ai") {
+                            Module {
+                                SettingsRow("AI", "On/off, API key, payload preview — not active until the weekly review ships (Phase 4)", divider = false) {
+                                    section = SettingsSection.Ai
+                                }
+                            }
+                        }
+                        item("notifications") {
+                            Module {
+                                ToggleRow(
+                                    "Notifications",
+                                    "Not active until bill, EMI and SIP reminders ship (Phase 2)",
+                                    viewModel.prefs.notificationsEnabled,
+                                    divider = false,
+                                ) { viewModel.prefs.notificationsEnabled = it }
+                            }
+                        }
                     }
-                }
-            }
-            item("notifications") {
-                Module {
-                    ToggleRow(
-                        "Notifications",
-                        "Not active until bill, EMI and SIP reminders ship (Phase 2)",
-                        viewModel.prefs.notificationsEnabled,
-                        divider = false,
-                    ) { viewModel.prefs.notificationsEnabled = it }
                 }
             }
         }

@@ -1,5 +1,7 @@
 package com.moneymatters.app.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,7 +49,10 @@ fun StatusBadge(
     style: TextStyle = MoneyTheme.type.labelBadge,
     icon: ImageVector? = null,
 ) {
-    val (bg, fg) = tone.colors(MoneyTheme.colors)
+    val (targetBg, targetFg) = tone.colors(MoneyTheme.colors)
+    val colorSpec = if (MoneyTheme.reducedMotion) snap<Color>() else MoneyTheme.motion.snappyColor
+    val bg by animateColorAsState(targetBg, colorSpec, label = "badgeBg")
+    val fg by animateColorAsState(targetFg, colorSpec, label = "badgeFg")
     Box(
         modifier = modifier
             .height(height)

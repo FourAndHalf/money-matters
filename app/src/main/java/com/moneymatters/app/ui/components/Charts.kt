@@ -1,5 +1,8 @@
 package com.moneymatters.app.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,6 +12,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -94,6 +98,13 @@ fun Gauge(
     diameter: Dp = 104.dp,
 ) {
     val c = MoneyTheme.colors
+    val motion = MoneyTheme.motion
+    val reducedMotion = MoneyTheme.reducedMotion
+    val animatedFraction by animateFloatAsState(
+        targetValue = fraction.coerceIn(0f, 1f),
+        animationSpec = if (reducedMotion) snap() else motion.fluid,
+        label = "gaugeFraction",
+    )
     val percent = (fraction * 100).toInt()
     Box(
         modifier
@@ -107,7 +118,7 @@ fun Gauge(
             val arcSize = Size(size.width - stroke, size.height - stroke)
             val topLeft = Offset(inset, inset)
             drawArc(c.outline, 135f, 270f, false, topLeft, arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
-            drawArc(c.anchor, 135f, 270f * fraction.coerceIn(0f, 1f), false, topLeft, arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
+            drawArc(c.anchor, 135f, 270f * animatedFraction, false, topLeft, arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text("$percent%", style = MoneyTheme.type.metricCard, color = c.ink)
@@ -128,6 +139,18 @@ fun ProgressTrack(
     over: Boolean = false,
 ) {
     val c = MoneyTheme.colors
+    val motion = MoneyTheme.motion
+    val reducedMotion = MoneyTheme.reducedMotion
+    val animatedFraction by animateFloatAsState(
+        targetValue = fraction.coerceIn(0f, 1f),
+        animationSpec = if (reducedMotion) snap() else motion.fluid,
+        label = "progressFraction",
+    )
+    val fillColor by animateColorAsState(
+        targetValue = if (over) c.negative else c.anchor,
+        animationSpec = if (reducedMotion) snap() else motion.snappyColor,
+        label = "progressColor",
+    )
     Canvas(
         modifier
             .fillMaxWidth()
@@ -137,7 +160,7 @@ fun ProgressTrack(
         val top = (size.height - h) / 2
         val r = CornerRadius(h / 2)
         drawRoundRect(c.outline, Offset(0f, top), Size(size.width, h), r)
-        drawRoundRect(if (over) c.negative else c.anchor, Offset(0f, top), Size(size.width * fraction.coerceIn(0f, 1f), h), r)
+        drawRoundRect(fillColor, Offset(0f, top), Size(size.width * animatedFraction, h), r)
         if (pace != null) {
             val x = size.width * pace.coerceIn(0f, 1f)
             drawRoundRect(c.ink.copy(alpha = 0.55f), Offset(x - 1.dp.toPx(), 0f), Size(2.dp.toPx(), size.height), CornerRadius(1.dp.toPx()))
@@ -164,6 +187,16 @@ fun SegmentBar(
     marker: Float? = null,
     markerColor: Color = MoneyTheme.colors.champagne,
 ) {
+    val motion = MoneyTheme.motion
+    val reducedMotion = MoneyTheme.reducedMotion
+    val animatedFractions = segments.mapIndexed { i, s ->
+        val f by animateFloatAsState(
+            targetValue = s.fraction.coerceAtLeast(0f),
+            animationSpec = if (reducedMotion) snap() else motion.fluid,
+            label = "segmentFraction$i",
+        )
+        f
+    }
     val markerExtra = if (marker != null) 5.dp else 0.dp
     Canvas(
         modifier
@@ -178,9 +211,10 @@ fun SegmentBar(
             var x = 0f
             val g = gap.toPx()
             segments.forEachIndexed { i, s ->
-                val w = size.width * s.fraction - if (i < segments.lastIndex) g else 0f
+                val f = animatedFractions[i]
+                val w = size.width * f - if (i < segments.lastIndex) g else 0f
                 if (w > 0f) drawSegment(s, Offset(x, top), Size(w, h))
-                x += size.width * s.fraction
+                x += size.width * f
             }
         }
         if (marker != null) {

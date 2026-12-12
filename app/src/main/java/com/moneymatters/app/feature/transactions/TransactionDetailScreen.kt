@@ -11,9 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -113,16 +111,12 @@ fun TransactionDetailScreen(
     }
 
     if (confirmingReverse) {
-        AlertDialog(
-            onDismissRequest = { confirmingReverse = false },
-            title = { Text("Reverse this transaction?") },
-            text = { Text("This posts an equal and opposite entry. The original stays in the books, exactly as reconciled.") },
-            confirmButton = {
-                TextButton(onClick = { confirmingReverse = false; onReverse() }) { Text("Confirm reverse") }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmingReverse = false }) { Text("Cancel") }
-            },
+        ConfirmDialog(
+            title = "Reverse this transaction?",
+            text = "This posts an equal and opposite entry. The original stays in the books, exactly as reconciled.",
+            confirmLabel = "Confirm reverse",
+            onConfirm = onReverse,
+            onDismiss = { confirmingReverse = false },
         )
     }
 }

@@ -1,9 +1,17 @@
 package com.moneymatters.app.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -14,6 +22,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -28,12 +38,19 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import com.moneymatters.app.ui.icons.MoneyIcons
+import com.moneymatters.app.ui.theme.MoneyMotion
 import com.moneymatters.app.ui.theme.MoneyTheme
 
 /** Quiet resting shadow: a hairline plus one wide, faint layer (design/DESIGN.md → Elevation). Light theme only. */
-fun Modifier.softShadow(shape: Shape, strength: Float = 1f): Modifier = this
-    .dropShadow(shape, Shadow(radius = 1.dp, color = ShadowInk.copy(alpha = 0.03f * strength), offset = DpOffset(0.dp, 1.dp)))
-    .dropShadow(shape, Shadow(radius = 32.dp, color = ShadowInk.copy(alpha = 0.04f * strength), offset = DpOffset(0.dp, 12.dp)))
+@Composable
+fun Modifier.softShadow(shape: Shape, strength: Float = 1f): Modifier =
+    if (MoneyTheme.colors.isDark) {
+        this
+    } else {
+        this
+            .dropShadow(shape, Shadow(radius = 1.dp, color = ShadowInk.copy(alpha = 0.03f * strength), offset = DpOffset(0.dp, 1.dp)))
+            .dropShadow(shape, Shadow(radius = 32.dp, color = ShadowInk.copy(alpha = 0.04f * strength), offset = DpOffset(0.dp, 12.dp)))
+    }
 
 internal val ShadowInk = Color(0xFF151515)
 
@@ -54,7 +71,7 @@ fun Module(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .then(if (colors.isDark) Modifier else Modifier.softShadow(shape))
+            .softShadow(shape)
             .clip(shape)
             .then(if (background != null) Modifier.background(background) else Modifier.background(colors.surfaceLow))
             .border(1.dp, colors.outline, shape)
@@ -123,14 +140,40 @@ fun CollapsibleModuleHeader(
     subtitle: String? = null,
     action: (@Composable () -> Unit)? = null,
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val haptics = rememberMoneyHaptics()
+    val reducedMotion = MoneyTheme.reducedMotion
+    val rotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = if (reducedMotion) snap() else MoneyMotion.Snappy,
+        label = "chevronRotation",
+    )
     ModuleHeader(
         title,
-        modifier = modifier.clickable(role = Role.Button, onClickLabel = if (expanded) "Collapse $title" else "Expand $title", onClick = onToggle),
+        modifier = modifier
+            .pressScale(interactionSource, pressedScale = 0.985f)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                role = Role.Button,
+                onClickLabel = if (expanded) "Collapse $title" else "Expand $title",
+                onClick = {
+                    haptics.tick()
+                    onToggle()
+                },
+            ),
         subtitle = subtitle,
         action = {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 action?.invoke()
-                Icon(MoneyIcons.ChevronDown, null, tint = MoneyTheme.colors.muted, modifier = Modifier.size(20.dp).rotate(if (expanded) 180f else 0f))
+                Icon(
+                    MoneyIcons.ChevronDown,
+                    null,
+                    tint = MoneyTheme.colors.muted,
+                    modifier = Modifier
+                        .size(20.dp)
+                        .rotate(rotation),
+                )
             }
         },
     )
@@ -139,5 +182,18 @@ fun CollapsibleModuleHeader(
 /** What a [CollapsibleModuleHeader] shows and hides. */
 @Composable
 fun CollapsibleBody(expanded: Boolean, content: @Composable ColumnScope.() -> Unit) {
-    AnimatedVisibility(expanded) { Column(content = content) }
+    val reducedMotion = MoneyTheme.reducedMotion
+    val enter = if (reducedMotion) {
+        fadeIn(MoneyMotion.reducedFade)
+    } else {
+        expandVertically(animationSpec = MoneyMotion.FluidIntSize) + fadeIn(MoneyMotion.mediumFade)
+    }
+    val exit = if (reducedMotion) {
+        fadeOut(MoneyMotion.reducedFade)
+    } else {
+        shrinkVertically(animationSpec = MoneyMotion.FluidIntSize) + fadeOut(MoneyMotion.fastFade)
+    }
+    AnimatedVisibility(visible = expanded, enter = enter, exit = exit) {
+        Column(content = content)
+    }
 }

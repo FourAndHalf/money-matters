@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -47,7 +48,7 @@ fun KeyValueRow(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(key, style = MoneyTheme.type.ledgerMono, color = MoneyTheme.colors.muted, modifier = Modifier.weight(1f))
+            Text(key, style = MoneyTheme.type.bodyMd, color = MoneyTheme.colors.muted, modifier = Modifier.weight(1f))
             value()
         }
         if (divider) RowDivider()
@@ -65,7 +66,7 @@ fun KeyValueRow(
     KeyValueRow(key, modifier, divider) {
         Text(
             value,
-            style = MoneyTheme.type.ledgerMono.copy(fontWeight = MoneyTheme.type.metricTable.fontWeight),
+            style = MoneyTheme.type.metricTable,
             color = valueColor,
             textAlign = TextAlign.End,
         )
@@ -97,7 +98,7 @@ fun ListRow(
             Column(Modifier.weight(1f)) {
                 Text(
                     title,
-                    style = MoneyTheme.type.ledgerMono.copy(fontWeight = MoneyTheme.type.metricTable.fontWeight),
+                    style = MoneyTheme.type.bodyMd.copy(fontWeight = FontWeight.Medium),
                     color = MoneyTheme.colors.ink,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -105,7 +106,7 @@ fun ListRow(
                 if (subtitle != null) {
                     Text(
                         subtitle,
-                        style = MoneyTheme.type.bodySm.copy(fontSize = MoneyTheme.type.metricDelta.fontSize),
+                        style = MoneyTheme.type.bodySm,
                         color = MoneyTheme.colors.muted,
                         modifier = Modifier.padding(top = 2.dp),
                     )
@@ -121,7 +122,7 @@ fun ListRow(
 @Composable
 fun AmountWithBadge(amount: String, color: Color = MoneyTheme.colors.ink, badge: (@Composable () -> Unit)? = null) {
     Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(amount, style = MoneyTheme.type.ledgerMono.copy(fontWeight = MoneyTheme.type.metricTable.fontWeight), color = color, softWrap = false)
+        Text(amount, style = MoneyTheme.type.metricTable, color = color, softWrap = false)
         badge?.invoke()
     }
 }

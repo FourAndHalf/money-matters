@@ -1,10 +1,11 @@
 package com.moneymatters.app.ui.components
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.AnimationEndReason
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -20,7 +21,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -39,6 +39,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -51,8 +52,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.moneymatters.app.ui.theme.MoneyTheme
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 
-private val StackEasing = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
 private val PeekStep = 14.dp
 private const val ScaleStep = 0.06f
 private const val VisibleBehind = 2
@@ -64,7 +65,8 @@ private val SwipeThreshold = 70.dp
  * - Cards behind the front sit [PeekStep] higher and 6% smaller; at most two show.
  * - Swipe left brings the next card forward, right brings the previous one back.
  * - Tapping the peeking edge brings that card forward; arrow keys and TalkBack actions work too.
- * - The front card follows the finger with a slight rotation (dx / 22 degrees).
+ * - The front card follows the finger with a slight rotation (dx / 22 degrees) and interruptible
+ *   momentum springs so cards can be caught mid-flight.
  */
 @Composable
 fun <T> CardStack(
@@ -79,33 +81,63 @@ fun <T> CardStack(
     val n = items.size
     if (n == 0) return
     val density = LocalDensity.current
+    val motion = MoneyTheme.motion
+    val reducedMotion = MoneyTheme.reducedMotion
+    val haptics = rememberMoneyHaptics()
     val scope = rememberCoroutineScope()
     val dragX = remember { Animatable(0f) }
     var widthPx by remember { mutableIntStateOf(0) }
-    var busy by remember { mutableStateOf(false) }
     val front by rememberUpdatedState(frontIndex)
     val onChange by rememberUpdatedState(onFrontIndexChange)
     val headroom = PeekStep * VisibleBehind + 2.dp
 
-    fun next() {
-        if (busy) return
-        busy = true
+    fun next(initialVelocity: Float = 0f) {
+        if (n <= 1) {
+            scope.launch {
+                dragX.animateTo(0f, if (reducedMotion) snap() else motion.momentum, initialVelocity = initialVelocity)
+            }
+            return
+        }
         scope.launch {
-            dragX.animateTo(-widthPx * 1.15f, tween(230))
-            onChange((front + 1) % n)
-            dragX.snapTo(0f)
-            busy = false
+            if (reducedMotion || widthPx <= 0) {
+                onChange((front + 1) % n)
+                haptics.tick()
+                dragX.snapTo(0f)
+            } else {
+                val result = dragX.animateTo(
+                    targetValue = -widthPx * 1.15f,
+                    animationSpec = motion.momentum,
+                    initialVelocity = initialVelocity.coerceAtMost(0f),
+                )
+                if (result.endReason == AnimationEndReason.Finished) {
+                    onChange((front + 1) % n)
+                    haptics.tick()
+                    dragX.snapTo(0f)
+                }
+            }
         }
     }
 
-    fun prev() {
-        if (busy) return
-        busy = true
+    fun prev(initialVelocity: Float = 0f) {
+        if (n <= 1) {
+            scope.launch {
+                dragX.animateTo(0f, if (reducedMotion) snap() else motion.momentum, initialVelocity = initialVelocity)
+            }
+            return
+        }
         scope.launch {
             onChange((front - 1 + n) % n)
-            dragX.snapTo(widthPx * 1.15f)
-            dragX.animateTo(0f, tween(450, easing = StackEasing))
-            busy = false
+            haptics.tick()
+            if (reducedMotion || widthPx <= 0) {
+                dragX.snapTo(0f)
+            } else {
+                dragX.snapTo(widthPx * 1.15f)
+                dragX.animateTo(
+                    targetValue = 0f,
+                    animationSpec = motion.momentum,
+                    initialVelocity = -abs(initialVelocity) * 0.35f,
+                )
+            }
         }
     }
 
@@ -135,29 +167,67 @@ fun <T> CardStack(
                 detectTapGestures { if (it.y < headroom.toPx()) next() }
             }
             .pointerInput(n) {
+                val velocityTracker = VelocityTracker()
                 detectHorizontalDragGestures(
+                    onDragStart = {
+                        velocityTracker.resetTracking()
+                        scope.launch { dragX.stop() }
+                    },
                     onDragEnd = {
+                        val vx = velocityTracker.calculateVelocity().x
                         val dx = dragX.value
+                        if (n <= 1) {
+                            scope.launch {
+                                dragX.animateTo(0f, if (reducedMotion) snap() else motion.momentum, initialVelocity = vx)
+                            }
+                            return@detectHorizontalDragGestures
+                        }
                         val threshold = SwipeThreshold.toPx()
+                        val projected = dx + vx * 0.15f
                         when {
-                            dx < -threshold -> next()
-                            dx > threshold -> prev()
-                            else -> scope.launch { dragX.animateTo(0f, tween(250, easing = StackEasing)) }
+                            projected < -threshold -> next(initialVelocity = vx)
+                            projected > threshold -> prev(initialVelocity = vx)
+                            else -> scope.launch {
+                                dragX.animateTo(0f, if (reducedMotion) snap() else motion.momentum, initialVelocity = vx)
+                            }
                         }
                     },
-                    onDragCancel = { scope.launch { dragX.animateTo(0f, tween(250, easing = StackEasing)) } },
+                    onDragCancel = {
+                        scope.launch {
+                            dragX.animateTo(0f, if (reducedMotion) snap() else motion.momentum)
+                        }
+                    },
                 ) { change, amount ->
-                    if (busy) return@detectHorizontalDragGestures
                     change.consume()
-                    scope.launch { dragX.snapTo(dragX.value + amount) }
+                    velocityTracker.addPosition(change.uptimeMillis, change.position)
+                    val delta = if (n <= 1) {
+                        val maxRubber = SwipeThreshold.toPx()
+                        val resistance = 1f / (1f + abs(dragX.value) / maxRubber)
+                        amount * 0.35f * resistance
+                    } else {
+                        amount
+                    }
+                    scope.launch { dragX.snapTo(dragX.value + delta) }
                 }
             },
     ) {
         items.forEachIndexed { i, item ->
             val pos = (i - frontIndex + n) % n
-            val offsetY by animateDpAsState(-PeekStep * pos.coerceAtMost(VisibleBehind + 1), tween(450, easing = StackEasing), label = "y")
-            val scale by animateFloatAsState(1f - ScaleStep * pos.coerceAtMost(VisibleBehind + 1), tween(450, easing = StackEasing), label = "scale")
-            val alpha by animateFloatAsState(if (pos > VisibleBehind) 0f else 1f, tween(450, easing = StackEasing), label = "alpha")
+            val offsetY by animateDpAsState(
+                targetValue = -PeekStep * pos.coerceAtMost(VisibleBehind + 1),
+                animationSpec = if (reducedMotion) snap() else motion.momentumDp,
+                label = "y",
+            )
+            val scale by animateFloatAsState(
+                targetValue = 1f - ScaleStep * pos.coerceAtMost(VisibleBehind + 1),
+                animationSpec = if (reducedMotion) snap() else motion.momentum,
+                label = "scale",
+            )
+            val alpha by animateFloatAsState(
+                targetValue = if (pos > VisibleBehind) 0f else 1f,
+                animationSpec = if (reducedMotion) snap() else motion.fluid,
+                label = "alpha",
+            )
             val shape = MoneyTheme.shapes.xl
             Box(
                 modifier = Modifier
@@ -191,15 +261,32 @@ fun <T> CardStack(
 @Composable
 fun StackDots(count: Int, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
     val c = MoneyTheme.colors
+    val motion = MoneyTheme.motion
+    val reducedMotion = MoneyTheme.reducedMotion
+    val haptics = rememberMoneyHaptics()
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         repeat(count) { i ->
             val on = i == selected
-            val w by animateDpAsState(if (on) 18.dp else 6.dp, tween(300, easing = StackEasing), label = "dot")
+            val w by animateDpAsState(
+                targetValue = if (on) 18.dp else 6.dp,
+                animationSpec = if (reducedMotion) snap() else motion.snappyDp,
+                label = "dot",
+            )
+            val dotColor by animateColorAsState(
+                targetValue = if (on) c.anchor else c.barIdle,
+                animationSpec = if (reducedMotion) snap() else motion.snappyColor,
+                label = "dotColor",
+            )
             Box(
                 Modifier
                     .width(w)
                     .height(18.dp)
-                    .pointerInput(i) { detectTapGestures { onSelect(i) } },
+                    .pointerInput(i, on) {
+                        detectTapGestures {
+                            if (!on) haptics.tick()
+                            onSelect(i)
+                        }
+                    },
                 contentAlignment = Alignment.Center,
             ) {
                 Box(
@@ -207,7 +294,7 @@ fun StackDots(count: Int, selected: Int, onSelect: (Int) -> Unit, modifier: Modi
                         .fillMaxWidth()
                         .height(6.dp)
                         .clip(RoundedCornerShape(3.dp))
-                        .background(if (on) c.anchor else c.barIdle),
+                        .background(dotColor),
                 )
             }
         }
