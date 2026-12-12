@@ -2,12 +2,16 @@ package com.moneymatters.app.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -22,6 +26,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -96,6 +101,27 @@ private const val MORE_TAB = 4
 
 private enum class InvestOverlay { Trade, Price, Dividend, Action, Allot, NewDeposit, CloseDeposit, NewSip, Add, EditHolding, EditDeposit, EditSip }
 
+private sealed class AppRoute(val depth: Int, val isModal: Boolean = false) {
+    data object Tabs : AppRoute(depth = 0)
+    data object More : AppRoute(depth = 1)
+    data object Settings : AppRoute(depth = 1)
+    data object Close : AppRoute(depth = 2)
+    data class TransactionDetail(val id: String) : AppRoute(depth = 1)
+    data class AccountLedger(val id: String) : AppRoute(depth = 1)
+    data class Reconcile(val accountId: String) : AppRoute(depth = 2)
+    data class HoldingDetail(val id: String) : AppRoute(depth = 1)
+    data class DepositDetail(val id: String) : AppRoute(depth = 1)
+    data class SipDetail(val id: String) : AppRoute(depth = 1)
+    data object Prices : AppRoute(depth = 1)
+    data object Gains : AppRoute(depth = 1)
+    data object Markets : AppRoute(depth = 1)
+    data object QuickAdd : AppRoute(depth = 3, isModal = true)
+    data object EditEntry : AppRoute(depth = 3, isModal = true)
+    data object AddAccount : AppRoute(depth = 3, isModal = true)
+    data object EditCard : AppRoute(depth = 3, isModal = true)
+    data class InvestModal(val overlay: InvestOverlay) : AppRoute(depth = 3, isModal = true)
+}
+
 /** App shell: canvas, current tab, Quick Add and the floating bottom bar. */
 @Composable
 fun MoneyMattersApp(books: BooksState, quickAdd: QuickAddViewModel, quickAddPrefs: QuickAddPrefs, settings: SettingsViewModel, invest: InvestViewModel, closeModel: CloseViewModel, launchTarget: LaunchTarget? = null, onLaunchHandled: () -> Unit = {}, recurring: RecurringViewModel? = null, budgets: BudgetsViewModel? = null, reconcile: ReconcileViewModel? = null, reports: ReportsViewModel? = null, loans: LoansViewModel? = null, market: MarketViewModel? = null) {
@@ -134,6 +160,8 @@ fun MoneyMattersApp(books: BooksState, quickAdd: QuickAddViewModel, quickAddPref
         onLaunchHandled()
     }
     val c = MoneyTheme.colors
+    val motion = MoneyTheme.motion
+    val reducedMotion = MoneyTheme.reducedMotion
 
     Box(
         Modifier
@@ -147,293 +175,456 @@ fun MoneyMattersApp(books: BooksState, quickAdd: QuickAddViewModel, quickAddPref
         val openSip = openSipId?.let { investState?.sipDetails?.get(it) }
         LaunchedEffect(openHoldingId, openDepositId, openSipId) { invest.clearManageError() }
         LaunchedEffect(openTransactionId) { quickAdd.clearDeleteError() }
-        when {
-            settings.cardEdit != null -> {
-                BackHandler { settings.cancelEditCard() }
-                EditCardScreen(
-                    settings.cardEdit!!, settings.cardEditError, settings.isSavingAccount,
-                    onChange = { settings.cardEdit = it }, onSave = { settings.saveCardEdit(onSaved = {}) }, onClose = settings::cancelEditCard,
-                )
-            }
-            showAddAccount -> {
-                BackHandler { showAddAccount = false; settings.resetNewAccount() }
-                AddAccountScreen(
-                    settings.newAccount, settings.newAccountError, settings.isSavingAccount,
-                    onChange = { settings.newAccount = it },
-                    onSave = { settings.saveNewAccount(onSaved = { showAddAccount = false }) },
-                    onClose = { showAddAccount = false; settings.resetNewAccount() },
-                )
-            }
-            investOverlay == InvestOverlay.Add -> {
-                BackHandler { investOverlay = null; invest.depositForm = null }
-                AddInvestmentScreen(invest, onClose = { investOverlay = null; invest.depositForm = null })
-            }
-            investOverlay == InvestOverlay.Trade -> {
-                BackHandler { investOverlay = null }
-                TradeScreen(invest, onClose = { investOverlay = null })
-            }
-            investOverlay == InvestOverlay.Price -> {
-                BackHandler { investOverlay = null; invest.priceForm = null }
-                val priceHolding = invest.priceForm?.holdingId
-                PriceScreen(invest, holdingName = investState?.details?.get(priceHolding)?.row?.name.orEmpty(), onClose = { investOverlay = null })
-            }
-            investOverlay == InvestOverlay.Dividend -> {
-                BackHandler { investOverlay = null; invest.dividendForm = null }
-                DividendScreen(invest, holdingName = openHolding?.row?.name.orEmpty(), symbol = openHolding?.row?.symbol.orEmpty(), onClose = { investOverlay = null }, isCoupon = openHolding?.row?.instrument == Instrument.Bond)
-            }
-            investOverlay == InvestOverlay.Action -> {
-                BackHandler { investOverlay = null; invest.actionForm = null }
-                ActionScreen(invest, holdingName = openHolding?.row?.name.orEmpty(), onClose = { investOverlay = null })
-            }
-            investOverlay == InvestOverlay.EditHolding -> {
-                BackHandler { investOverlay = null; invest.holdingEditForm = null }
-                HoldingEditScreen(invest, onClose = { investOverlay = null })
-            }
-            investOverlay == InvestOverlay.EditDeposit -> {
-                BackHandler { investOverlay = null; invest.depositForm = null }
-                DepositScreen(invest, onClose = { investOverlay = null })
-            }
-            investOverlay == InvestOverlay.EditSip -> {
-                BackHandler { investOverlay = null; invest.sipForm = null }
-                SipFormScreen(invest, funds = emptyList(), onClose = { investOverlay = null })
-            }
-            showMarkets && market != null && openHolding == null -> {
-                BackHandler { showMarkets = false }
-                val askPermission = rememberNotificationPermissionRequest()
-                MarketScreen(market, held = investState?.holdings.orEmpty(), onBack = { showMarkets = false }, onNeedNotificationPermission = askPermission)
-            }
-            showGains && investState != null && openHolding == null -> {
-                BackHandler { showGains = false }
-                GainsScreen(investState.gainsByYear, onBack = { showGains = false }, harvest = investState.harvest)
-            }
-            showPrices && investState != null && openHolding == null -> {
-                BackHandler { showPrices = false }
-                PricesScreen(
-                    investState.prices, invest.sources, invest.isRefreshing,
-                    onBack = { showPrices = false },
-                    onRefresh = invest::refreshPrices,
-                    onUpdateManual = { id -> invest.startPrice(id); investOverlay = InvestOverlay.Price },
-                    onConfirm = invest::confirmPrice,
-                    onResolve = invest::resolveMismatch,
-                    onSaveSources = invest::saveSources,
-                )
-            }
-            investOverlay == InvestOverlay.NewSip -> {
-                BackHandler { investOverlay = null; invest.sipForm = null }
-                SipFormScreen(invest, funds = investState?.holdings?.filter { it.instrument == Instrument.MutualFund }.orEmpty(), onClose = { investOverlay = null })
-            }
-            openSip != null -> {
-                BackHandler { openSipId = null }
-                SipDetailScreen(
-                    openSip,
-                    onBack = { openSipId = null },
-                    onPay = { invest.payInstalment(openSip.row.planId, it.due) },
-                    onSkip = { invest.skipInstalment(openSip.row.planId, it.due) },
-                    onStop = { invest.stopSip(openSip.row.planId); openSipId = null },
-                    onEdit = { invest.startEditSip(openSip.row.planId) { investOverlay = InvestOverlay.EditSip } },
-                    onDelete = { invest.deleteSip(openSip.row.planId) { openSipId = null } },
-                    error = invest.manageError,
-                )
-            }
-            investOverlay == InvestOverlay.NewDeposit -> {
-                BackHandler { investOverlay = null; invest.depositForm = null }
-                DepositScreen(invest, onClose = { investOverlay = null })
-            }
-            investOverlay == InvestOverlay.CloseDeposit -> {
-                BackHandler { investOverlay = null; invest.closeForm = null }
-                if (openDeposit != null) DepositCloseScreen(invest, openDeposit, onClose = { investOverlay = null; openDepositId = null }) else LaunchedEffect(Unit) { investOverlay = null }
-            }
-            openDeposit != null -> {
-                BackHandler { openDepositId = null }
-                DepositDetailScreen(
-                    openDeposit,
-                    onBack = { openDepositId = null },
-                    onPostInterest = { invest.postInterest(openDeposit.row.accountId) },
-                    onClose = { invest.startClose(openDeposit.row.accountId); investOverlay = InvestOverlay.CloseDeposit },
-                    onEdit = { invest.startEditDeposit(openDeposit.row.accountId) { investOverlay = InvestOverlay.EditDeposit } },
-                    onDelete = { invest.deleteDeposit(openDeposit.row.accountId) { openDepositId = null } },
-                    error = invest.manageError,
-                )
-            }
-            investOverlay == InvestOverlay.Allot -> {
-                BackHandler { investOverlay = null; invest.allotForm = null }
-                val order = investState?.pending?.firstOrNull { it.id == invest.allotForm?.pendingId }
-                if (order != null) AllotScreen(invest, order, onClose = { investOverlay = null }) else LaunchedEffect(Unit) { investOverlay = null }
-            }
-            openHolding != null -> {
-                BackHandler { openHoldingId = null }
-                HoldingDetailScreen(
-                    openHolding,
-                    onBack = { openHoldingId = null },
-                    onBuy = { invest.startTrade(TradeSide.Buy, openHolding.row.id, openHolding.row.instrument); investOverlay = InvestOverlay.Trade },
-                    onSell = { invest.startTrade(TradeSide.Sell, openHolding.row.id, openHolding.row.instrument); investOverlay = InvestOverlay.Trade },
-                    onUpdatePrice = { invest.startPrice(openHolding.row.id); investOverlay = InvestOverlay.Price },
-                    onDividend = { invest.startDividend(openHolding.row.id); investOverlay = InvestOverlay.Dividend },
-                    onCorporateAction = { invest.startAction(openHolding.row.id, RestateKind.Split); investOverlay = InvestOverlay.Action },
-                    onEdit = { invest.startEditHolding(openHolding.row.id) { investOverlay = InvestOverlay.EditHolding } },
-                    onDelete = { invest.deleteHolding(openHolding.row.id) { openHoldingId = null } },
-                    onEditTrade = { id -> invest.startEditTrade(id) { investOverlay = InvestOverlay.Trade } },
-                    onDeleteTrade = invest::deleteTrade,
-                    onDeleteIncome = invest::deleteIncome,
-                    error = invest.manageError,
-                )
-            }
-            // Drilling into an account, a transaction or Quick Add hides the tab bar.
-            openLedger != null && showReconcile && reconcile != null -> {
-                val back = { showReconcile = false; reconcile.close() }
-                BackHandler(onBack = back)
-                ReconcileScreen(reconcile, onBack = back)
-            }
-            openLedger != null -> {
-                BackHandler { openAccountId = null }
-                AccountLedgerScreen(
-                    openLedger, onBack = { openAccountId = null },
-                    onReconcile = { if (reconcile != null) { reconcile.open(openLedger.accountId); showReconcile = true } },
-                )
-            }
-            quickAdd.editForm != null -> {
-                BackHandler { quickAdd.cancelEdit() }
-                EditEntryScreen(
-                    quickAdd.editForm!!, quickAdd.editError, quickAdd.isSaving,
-                    onChange = { quickAdd.editForm = it }, onSave = { quickAdd.saveEdit(onSaved = {}) }, onClose = quickAdd::cancelEdit,
-                )
-            }
-            openTransaction != null -> {
-                BackHandler { openTransactionId = null }
-                TransactionDetailScreen(
-                    openTransaction,
-                    onBack = { openTransactionId = null },
-                    onEdit = { quickAdd.startEdit(openTransaction.id) },
-                    onMakeRecurring = recurring?.let { r ->
-                        { r.startFromTransaction(openTransaction.id) { ok -> if (ok) { openTransactionId = null; moreOnRecurring = true; showMore = true } } }
-                    },
-                    onDelete = if (openTransaction.status == TxnStatus.Draft) {
-                        { quickAdd.deleteDraft(openTransaction.id) { openTransactionId = null } }
-                    } else {
-                        null
-                    },
-                    error = quickAdd.deleteError,
-                )
-            }
-            showQuickAdd -> {
-                BackHandler { showQuickAdd = false }
-                QuickAddScreen(quickAdd, quickAddPrefs, onClose = { quickAdd.reset(); showQuickAdd = false })
-            }
-            showClose -> {
-                BackHandler { showClose = false }
-                val closeState = closeModel.state.collectAsState().value
-                if (closeState != null) {
-                    CloseScreen(
-                        closeState, closeModel.typedName, closeModel.error,
-                        onTypedName = { closeModel.typedName = it },
-                        onBack = { showClose = false },
-                        onConfirm = closeModel::confirm,
-                        onConfirmAll = closeModel::confirmAll,
-                        onReconcile = closeModel::reconcile,
-                        onPostInterest = closeModel::postInterest,
-                        onOpenPrices = { showClose = false; showMore = false; showSettings = false; tab = INVEST_TAB; showPrices = true },
-                        onClose = closeModel::closeMonth,
-                        onBookRecurring = closeModel::bookRecurring,
-                        onConfirmUnits = closeModel::confirmUnits,
+
+        val route: AppRoute = when {
+            settings.cardEdit != null -> AppRoute.EditCard
+            showAddAccount -> AppRoute.AddAccount
+            investOverlay == InvestOverlay.Add -> AppRoute.InvestModal(InvestOverlay.Add)
+            investOverlay == InvestOverlay.Trade -> AppRoute.InvestModal(InvestOverlay.Trade)
+            investOverlay == InvestOverlay.Price -> AppRoute.InvestModal(InvestOverlay.Price)
+            investOverlay == InvestOverlay.Dividend -> AppRoute.InvestModal(InvestOverlay.Dividend)
+            investOverlay == InvestOverlay.Action -> AppRoute.InvestModal(InvestOverlay.Action)
+            investOverlay == InvestOverlay.EditHolding -> AppRoute.InvestModal(InvestOverlay.EditHolding)
+            investOverlay == InvestOverlay.EditDeposit -> AppRoute.InvestModal(InvestOverlay.EditDeposit)
+            investOverlay == InvestOverlay.EditSip -> AppRoute.InvestModal(InvestOverlay.EditSip)
+            showMarkets && market != null && openHolding == null -> AppRoute.Markets
+            showGains && investState != null && openHolding == null -> AppRoute.Gains
+            showPrices && investState != null && openHolding == null -> AppRoute.Prices
+            investOverlay == InvestOverlay.NewSip -> AppRoute.InvestModal(InvestOverlay.NewSip)
+            openSip != null -> AppRoute.SipDetail(openSipId!!)
+            investOverlay == InvestOverlay.NewDeposit -> AppRoute.InvestModal(InvestOverlay.NewDeposit)
+            investOverlay == InvestOverlay.CloseDeposit -> AppRoute.InvestModal(InvestOverlay.CloseDeposit)
+            openDeposit != null -> AppRoute.DepositDetail(openDepositId!!)
+            investOverlay == InvestOverlay.Allot -> AppRoute.InvestModal(InvestOverlay.Allot)
+            openHolding != null -> AppRoute.HoldingDetail(openHoldingId!!)
+            openLedger != null && showReconcile && reconcile != null -> AppRoute.Reconcile(openAccountId!!)
+            openLedger != null -> AppRoute.AccountLedger(openAccountId!!)
+            quickAdd.editForm != null -> AppRoute.EditEntry
+            openTransaction != null -> AppRoute.TransactionDetail(openTransactionId!!)
+            showQuickAdd -> AppRoute.QuickAdd
+            showClose -> AppRoute.Close
+            showSettings -> AppRoute.Settings
+            showMore -> AppRoute.More
+            else -> AppRoute.Tabs
+        }
+
+        AnimatedContent(
+            targetState = route,
+            modifier = Modifier.fillMaxSize(),
+            transitionSpec = {
+                val z = targetState.depth.toFloat()
+                if (reducedMotion) {
+                    ContentTransform(
+                        targetContentEnter = fadeIn(motion.reducedFade),
+                        initialContentExit = fadeOut(motion.reducedFade),
+                        targetContentZIndex = z,
                     )
+                } else {
+                    when {
+                        targetState.isModal && !initialState.isModal -> ContentTransform(
+                            targetContentEnter = slideInVertically(motion.fluidIntOffset) { it } + fadeIn(motion.mediumFade),
+                            initialContentExit = fadeOut(motion.fastFade),
+                            targetContentZIndex = z,
+                        )
+                        initialState.isModal && !targetState.isModal -> ContentTransform(
+                            targetContentEnter = fadeIn(motion.mediumFade),
+                            initialContentExit = slideOutVertically(motion.fluidIntOffset) { it } + fadeOut(motion.fastFade),
+                            targetContentZIndex = z,
+                        )
+                        targetState.isModal && initialState.isModal -> ContentTransform(
+                            targetContentEnter = fadeIn(motion.mediumFade),
+                            initialContentExit = fadeOut(motion.fastFade),
+                            targetContentZIndex = z,
+                        )
+                        targetState.depth > initialState.depth -> ContentTransform(
+                            targetContentEnter = slideInHorizontally(motion.navigationIntOffset) { it } + fadeIn(motion.mediumFade),
+                            initialContentExit = slideOutHorizontally(motion.navigationIntOffset) { -(it * 0.15f).toInt() } + fadeOut(motion.fastFade),
+                            targetContentZIndex = z,
+                        )
+                        targetState.depth < initialState.depth -> ContentTransform(
+                            targetContentEnter = slideInHorizontally(motion.navigationIntOffset) { -(it * 0.15f).toInt() } + fadeIn(motion.mediumFade),
+                            initialContentExit = slideOutHorizontally(motion.navigationIntOffset) { it } + fadeOut(motion.fastFade),
+                            targetContentZIndex = z,
+                        )
+                        else -> ContentTransform(
+                            targetContentEnter = fadeIn(motion.mediumFade),
+                            initialContentExit = fadeOut(motion.fastFade),
+                            targetContentZIndex = z,
+                        )
+                    }
                 }
-            }
-            showSettings -> {
-                BackHandler { showSettings = false }
-                SettingsScreen(settings, onClose = { showSettings = false })
-            }
-            showMore -> {
-                BackHandler { showMore = false; moreOnRecurring = false }
-                MoreScreen(settings, onClose = { showMore = false; moreOnRecurring = false }, startOnRecurring = moreOnRecurring, onOpenClose = { showClose = true }, recurring = recurring, budgets = budgets, reports = reports, loans = loans)
-            }
-            else -> {
-                AnimatedContent(
-                    targetState = tab,
-                    modifier = Modifier.fillMaxSize(),
-                    transitionSpec = {
-                        val forward = targetState > initialState
-                        val enter = fadeIn(tween(220, easing = FastOutSlowInEasing)) +
-                            slideInHorizontally(tween(220, easing = FastOutSlowInEasing)) { if (forward) it / 12 else -it / 12 }
-                        val exit = fadeOut(tween(160, easing = FastOutSlowInEasing)) +
-                            slideOutHorizontally(tween(160, easing = FastOutSlowInEasing)) { if (forward) -it / 12 else it / 12 }
-                        enter togetherWith exit
-                    },
-                    label = "tabTransition",
-                ) { currentTab ->
-                    when (currentTab) {
-                        0 -> HomeScreen(
-                            books.home,
-                            onOpenAccounts = { tab = ACCOUNTS_TAB },
-                            onOpenAccount = { id -> openAccountId = id },
-                            onEditCard = { settings.startEditCard(it.id, it.name, it.cardLimit, it.statementDay) },
-                            onTogglePin = { settings.setPinned(it.id, !it.isPinned) },
-                            onOpenTransactions = { tab = TXNS_TAB },
-                            onOpenTransaction = { id -> openTransactionId = id },
-                            onOpenSettings = { showSettings = true },
-                            // Clears the floating bar and Quick Add.
-                            contentPadding = PaddingValues(bottom = 132.dp),
-                        )
-                        TXNS_TAB -> TransactionsScreen(
-                            transactions,
-                            onOpenTransaction = { id -> openTransactionId = id },
-                            contentPadding = PaddingValues(bottom = 132.dp),
-                            accountantMode = settings.prefs.accountantMode,
-                        )
-                        ACCOUNTS_TAB -> AccountsScreen(
-                            accounts,
-                            onOpenAccount = { id -> openAccountId = id },
-                            onEditCard = { settings.startEditCard(it.id, it.name, it.cardLimit, it.statementDay) },
-                            onTogglePin = { settings.setPinned(it.id, !it.isPinned) },
-                            contentPadding = PaddingValues(bottom = 132.dp),
-                        )
-                        INVEST_TAB -> investState?.let {
-                            InvestScreen(
-                                it,
-                                onOpenHolding = { id -> openHoldingId = id },
-                                onAllot = { id -> invest.startAllot(id); investOverlay = InvestOverlay.Allot },
-                                onNewSip = { invest.startSip(); investOverlay = InvestOverlay.NewSip },
-                                onOpenPrices = { showPrices = true },
-                                onOpenGains = { showGains = true },
-                                onOpenMarkets = { showMarkets = true },
-                                onNudgeTarget = invest::nudgeTarget,
-                                onOpenSip = { id -> openSipId = id },
-                                onOpenDeposit = { id -> openDepositId = id },
-                                onCancelOrder = invest::cancelOrder,
-                                contentPadding = PaddingValues(bottom = 132.dp),
-                            )
-                        }
-                        else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Text(
-                                "${Tabs[currentTab].label} is not built yet",
-                                style = MoneyTheme.type.bodyMd,
-                                color = c.muted,
+            },
+            label = "routeTransition",
+        ) { activeRoute ->
+            val isActive = route == activeRoute
+            Box(Modifier.fillMaxSize().background(c.canvas)) {
+                when (activeRoute) {
+                    AppRoute.EditCard -> {
+                        val live = settings.cardEdit
+                        val cached = remember { mutableStateOf(live) }
+                        if (live != null) cached.value = live
+                        cached.value?.let { form ->
+                            BackHandler(enabled = isActive) { settings.cancelEditCard() }
+                            EditCardScreen(
+                                form, settings.cardEditError, settings.isSavingAccount,
+                                onChange = { settings.cardEdit = it }, onSave = { settings.saveCardEdit(onSaved = {}) }, onClose = settings::cancelEditCard,
                             )
                         }
                     }
-                }
-                Box(
-                    Modifier
-                        .align(Alignment.BottomCenter)
-                        .navigationBarsPadding()
-                        .padding(horizontal = 10.dp, vertical = 14.dp),
-                ) {
-                    MoneyBottomBar(Tabs, tab, onSelect = { if (it == MORE_TAB) showMore = true else tab = it })
-                }
-                QuickAddFab(
-                    // The + does what the page it is on needs: add an account on Accounts, an investment on Invest, an entry elsewhere.
-                    onClick = {
-                        when (tab) {
-                            ACCOUNTS_TAB -> { settings.resetNewAccount(); showAddAccount = true }
-                            INVEST_TAB -> { invest.startTrade(TradeSide.Buy); invest.startDeposit(); investOverlay = InvestOverlay.Add }
-                            else -> showQuickAdd = true
+                    AppRoute.AddAccount -> {
+                        BackHandler(enabled = isActive) { showAddAccount = false; settings.resetNewAccount() }
+                        AddAccountScreen(
+                            settings.newAccount, settings.newAccountError, settings.isSavingAccount,
+                            onChange = { settings.newAccount = it },
+                            onSave = { settings.saveNewAccount(onSaved = { showAddAccount = false }) },
+                            onClose = { showAddAccount = false; settings.resetNewAccount() },
+                        )
+                    }
+                    is AppRoute.InvestModal -> when (activeRoute.overlay) {
+                        InvestOverlay.Add -> {
+                            BackHandler(enabled = isActive) { investOverlay = null; invest.depositForm = null }
+                            AddInvestmentScreen(invest, onClose = { investOverlay = null; invest.depositForm = null })
                         }
-                    },
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .navigationBarsPadding()
-                        .padding(end = 22.dp, bottom = 98.dp),
-                )
+                        InvestOverlay.Trade -> {
+                            BackHandler(enabled = isActive) { investOverlay = null }
+                            TradeScreen(invest, onClose = { investOverlay = null })
+                        }
+                        InvestOverlay.Price -> {
+                            BackHandler(enabled = isActive) { investOverlay = null; invest.priceForm = null }
+                            val priceHolding = invest.priceForm?.holdingId
+                            PriceScreen(invest, holdingName = investState?.details?.get(priceHolding)?.row?.name.orEmpty(), onClose = { investOverlay = null })
+                        }
+                        InvestOverlay.Dividend -> {
+                            BackHandler(enabled = isActive) { investOverlay = null; invest.dividendForm = null }
+                            DividendScreen(invest, holdingName = openHolding?.row?.name.orEmpty(), symbol = openHolding?.row?.symbol.orEmpty(), onClose = { investOverlay = null }, isCoupon = openHolding?.row?.instrument == Instrument.Bond)
+                        }
+                        InvestOverlay.Action -> {
+                            BackHandler(enabled = isActive) { investOverlay = null; invest.actionForm = null }
+                            ActionScreen(invest, holdingName = openHolding?.row?.name.orEmpty(), onClose = { investOverlay = null })
+                        }
+                        InvestOverlay.EditHolding -> {
+                            BackHandler(enabled = isActive) { investOverlay = null; invest.holdingEditForm = null }
+                            HoldingEditScreen(invest, onClose = { investOverlay = null })
+                        }
+                        InvestOverlay.EditDeposit -> {
+                            BackHandler(enabled = isActive) { investOverlay = null; invest.depositForm = null }
+                            DepositScreen(invest, onClose = { investOverlay = null })
+                        }
+                        InvestOverlay.EditSip -> {
+                            BackHandler(enabled = isActive) { investOverlay = null; invest.sipForm = null }
+                            SipFormScreen(invest, funds = emptyList(), onClose = { investOverlay = null })
+                        }
+                        InvestOverlay.NewSip -> {
+                            BackHandler(enabled = isActive) { investOverlay = null; invest.sipForm = null }
+                            SipFormScreen(invest, funds = investState?.holdings?.filter { it.instrument == Instrument.MutualFund }.orEmpty(), onClose = { investOverlay = null })
+                        }
+                        InvestOverlay.NewDeposit -> {
+                            BackHandler(enabled = isActive) { investOverlay = null; invest.depositForm = null }
+                            DepositScreen(invest, onClose = { investOverlay = null })
+                        }
+                        InvestOverlay.CloseDeposit -> {
+                            BackHandler(enabled = isActive) { investOverlay = null; invest.closeForm = null }
+                            val live = openDeposit
+                            val cached = remember { mutableStateOf(live) }
+                            if (live != null) cached.value = live
+                            val dep = live ?: cached.value
+                            if (dep != null) {
+                                DepositCloseScreen(invest, dep, onClose = { investOverlay = null; openDepositId = null })
+                            } else if (isActive) {
+                                LaunchedEffect(Unit) { investOverlay = null }
+                            }
+                        }
+                        InvestOverlay.Allot -> {
+                            BackHandler(enabled = isActive) { investOverlay = null; invest.allotForm = null }
+                            val live = investState?.pending?.firstOrNull { it.id == invest.allotForm?.pendingId }
+                            val cached = remember { mutableStateOf(live) }
+                            if (live != null) cached.value = live
+                            val order = live ?: cached.value
+                            if (order != null) {
+                                AllotScreen(invest, order, onClose = { investOverlay = null })
+                            } else if (isActive) {
+                                LaunchedEffect(Unit) { investOverlay = null }
+                            }
+                        }
+                    }
+                    AppRoute.Markets -> if (market != null) {
+                        BackHandler(enabled = isActive) { showMarkets = false }
+                        val askPermission = rememberNotificationPermissionRequest()
+                        MarketScreen(market, held = investState?.holdings.orEmpty(), onBack = { showMarkets = false }, onNeedNotificationPermission = askPermission)
+                    }
+                    AppRoute.Gains -> if (investState != null) {
+                        BackHandler(enabled = isActive) { showGains = false }
+                        GainsScreen(investState.gainsByYear, onBack = { showGains = false }, harvest = investState.harvest)
+                    }
+                    AppRoute.Prices -> if (investState != null) {
+                        BackHandler(enabled = isActive) { showPrices = false }
+                        PricesScreen(
+                            investState.prices, invest.sources, invest.isRefreshing,
+                            onBack = { showPrices = false },
+                            onRefresh = invest::refreshPrices,
+                            onUpdateManual = { id -> invest.startPrice(id); investOverlay = InvestOverlay.Price },
+                            onConfirm = invest::confirmPrice,
+                            onResolve = invest::resolveMismatch,
+                            onSaveSources = invest::saveSources,
+                        )
+                    }
+                    is AppRoute.SipDetail -> {
+                        val live = investState?.sipDetails?.get(activeRoute.id)
+                        val cached = remember(activeRoute.id) { mutableStateOf(live) }
+                        if (live != null) cached.value = live
+                        cached.value?.let { sip ->
+                            BackHandler(enabled = isActive) { openSipId = null }
+                            SipDetailScreen(
+                                sip,
+                                onBack = { openSipId = null },
+                                onPay = { invest.payInstalment(sip.row.planId, it.due) },
+                                onSkip = { invest.skipInstalment(sip.row.planId, it.due) },
+                                onStop = { invest.stopSip(sip.row.planId); openSipId = null },
+                                onEdit = { invest.startEditSip(sip.row.planId) { investOverlay = InvestOverlay.EditSip } },
+                                onDelete = { invest.deleteSip(sip.row.planId) { openSipId = null } },
+                                error = invest.manageError,
+                            )
+                        }
+                    }
+                    is AppRoute.DepositDetail -> {
+                        val live = investState?.depositDetails?.get(activeRoute.id)
+                        val cached = remember(activeRoute.id) { mutableStateOf(live) }
+                        if (live != null) cached.value = live
+                        cached.value?.let { dep ->
+                            BackHandler(enabled = isActive) { openDepositId = null }
+                            DepositDetailScreen(
+                                dep,
+                                onBack = { openDepositId = null },
+                                onPostInterest = { invest.postInterest(dep.row.accountId) },
+                                onClose = { invest.startClose(dep.row.accountId); investOverlay = InvestOverlay.CloseDeposit },
+                                onEdit = { invest.startEditDeposit(dep.row.accountId) { investOverlay = InvestOverlay.EditDeposit } },
+                                onDelete = { invest.deleteDeposit(dep.row.accountId) { openDepositId = null } },
+                                error = invest.manageError,
+                            )
+                        }
+                    }
+                    is AppRoute.HoldingDetail -> {
+                        val live = investState?.details?.get(activeRoute.id)
+                        val cached = remember(activeRoute.id) { mutableStateOf(live) }
+                        if (live != null) cached.value = live
+                        cached.value?.let { holding ->
+                            BackHandler(enabled = isActive) { openHoldingId = null }
+                            HoldingDetailScreen(
+                                holding,
+                                onBack = { openHoldingId = null },
+                                onBuy = { invest.startTrade(TradeSide.Buy, holding.row.id, holding.row.instrument); investOverlay = InvestOverlay.Trade },
+                                onSell = { invest.startTrade(TradeSide.Sell, holding.row.id, holding.row.instrument); investOverlay = InvestOverlay.Trade },
+                                onUpdatePrice = { invest.startPrice(holding.row.id); investOverlay = InvestOverlay.Price },
+                                onDividend = { invest.startDividend(holding.row.id); investOverlay = InvestOverlay.Dividend },
+                                onCorporateAction = { invest.startAction(holding.row.id, RestateKind.Split); investOverlay = InvestOverlay.Action },
+                                onEdit = { invest.startEditHolding(holding.row.id) { investOverlay = InvestOverlay.EditHolding } },
+                                onDelete = { invest.deleteHolding(holding.row.id) { openHoldingId = null } },
+                                onEditTrade = { id -> invest.startEditTrade(id) { investOverlay = InvestOverlay.Trade } },
+                                onDeleteTrade = invest::deleteTrade,
+                                onDeleteIncome = invest::deleteIncome,
+                                error = invest.manageError,
+                            )
+                        }
+                    }
+                    // Drilling into an account, a transaction or Quick Add hides the tab bar.
+                    is AppRoute.Reconcile -> if (reconcile != null) {
+                        val back = { showReconcile = false; reconcile.close() }
+                        BackHandler(enabled = isActive, onBack = back)
+                        ReconcileScreen(reconcile, onBack = back)
+                    }
+                    is AppRoute.AccountLedger -> {
+                        val live = ledgers[activeRoute.id]
+                        val cached = remember(activeRoute.id) { mutableStateOf(live) }
+                        if (live != null) cached.value = live
+                        cached.value?.let { ledger ->
+                            BackHandler(enabled = isActive) { openAccountId = null }
+                            AccountLedgerScreen(
+                                ledger, onBack = { openAccountId = null },
+                                onReconcile = { if (reconcile != null) { reconcile.open(ledger.accountId); showReconcile = true } },
+                            )
+                        }
+                    }
+                    AppRoute.EditEntry -> {
+                        val live = quickAdd.editForm
+                        val cached = remember { mutableStateOf(live) }
+                        if (live != null) cached.value = live
+                        cached.value?.let { form ->
+                            BackHandler(enabled = isActive) { quickAdd.cancelEdit() }
+                            EditEntryScreen(
+                                form, quickAdd.editError, quickAdd.isSaving,
+                                onChange = { quickAdd.editForm = it }, onSave = { quickAdd.saveEdit(onSaved = {}) }, onClose = quickAdd::cancelEdit,
+                            )
+                        }
+                    }
+                    is AppRoute.TransactionDetail -> {
+                        val live = transactionDetails[activeRoute.id]
+                        val cached = remember(activeRoute.id) { mutableStateOf(live) }
+                        if (live != null) cached.value = live
+                        cached.value?.let { txn ->
+                            BackHandler(enabled = isActive) { openTransactionId = null }
+                            TransactionDetailScreen(
+                                txn,
+                                onBack = { openTransactionId = null },
+                                onEdit = { quickAdd.startEdit(txn.id) },
+                                onMakeRecurring = recurring?.let { r ->
+                                    { r.startFromTransaction(txn.id) { ok -> if (ok) { openTransactionId = null; moreOnRecurring = true; showMore = true } } }
+                                },
+                                onDelete = if (txn.status == TxnStatus.Draft) {
+                                    { quickAdd.deleteDraft(txn.id) { openTransactionId = null } }
+                                } else {
+                                    null
+                                },
+                                error = quickAdd.deleteError,
+                            )
+                        }
+                    }
+                    AppRoute.QuickAdd -> {
+                        BackHandler(enabled = isActive) { showQuickAdd = false }
+                        QuickAddScreen(quickAdd, quickAddPrefs, onClose = { quickAdd.reset(); showQuickAdd = false })
+                    }
+                    AppRoute.Close -> {
+                        BackHandler(enabled = isActive) { showClose = false }
+                        val closeState = closeModel.state.collectAsState().value
+                        if (closeState != null) {
+                            CloseScreen(
+                                closeState, closeModel.typedName, closeModel.error,
+                                onTypedName = { closeModel.typedName = it },
+                                onBack = { showClose = false },
+                                onConfirm = closeModel::confirm,
+                                onConfirmAll = closeModel::confirmAll,
+                                onReconcile = closeModel::reconcile,
+                                onPostInterest = closeModel::postInterest,
+                                onOpenPrices = { showClose = false; showMore = false; showSettings = false; tab = INVEST_TAB; showPrices = true },
+                                onClose = closeModel::closeMonth,
+                                onBookRecurring = closeModel::bookRecurring,
+                                onConfirmUnits = closeModel::confirmUnits,
+                            )
+                        }
+                    }
+                    AppRoute.Settings -> {
+                        BackHandler(enabled = isActive) { showSettings = false }
+                        SettingsScreen(settings, onClose = { showSettings = false })
+                    }
+                    AppRoute.More -> {
+                        BackHandler(enabled = isActive) { showMore = false; moreOnRecurring = false }
+                        MoreScreen(settings, onClose = { showMore = false; moreOnRecurring = false }, startOnRecurring = moreOnRecurring, onOpenClose = { showClose = true }, recurring = recurring, budgets = budgets, reports = reports, loans = loans)
+                    }
+                    AppRoute.Tabs -> {
+                        AnimatedContent(
+                            targetState = tab,
+                            modifier = Modifier.fillMaxSize(),
+                            transitionSpec = {
+                                if (reducedMotion) {
+                                    fadeIn(motion.reducedFade) togetherWith fadeOut(motion.reducedFade)
+                                } else {
+                                    val forward = targetState > initialState
+                                    val enter = fadeIn(motion.mediumFade) +
+                                        slideInHorizontally(motion.navigationIntOffset) { width ->
+                                            val shift = (width * 0.06f).toInt()
+                                            if (forward) shift else -shift
+                                        }
+                                    val exit = fadeOut(motion.fastFade) +
+                                        slideOutHorizontally(motion.navigationIntOffset) { width ->
+                                            val shift = (width * 0.06f).toInt()
+                                            if (forward) -shift else shift
+                                        }
+                                    enter togetherWith exit
+                                }
+                            },
+                            label = "tabTransition",
+                        ) { currentTab ->
+                            when (currentTab) {
+                                0 -> HomeScreen(
+                                    books.home,
+                                    onOpenAccounts = { tab = ACCOUNTS_TAB },
+                                    onOpenAccount = { id -> openAccountId = id },
+                                    onEditCard = { settings.startEditCard(it.id, it.name, it.cardLimit, it.statementDay) },
+                                    onTogglePin = { settings.setPinned(it.id, !it.isPinned) },
+                                    onOpenTransactions = { tab = TXNS_TAB },
+                                    onOpenTransaction = { id -> openTransactionId = id },
+                                    onOpenSettings = { showSettings = true },
+                                    // Clears the floating bar and Quick Add.
+                                    contentPadding = PaddingValues(bottom = 132.dp),
+                                )
+                                TXNS_TAB -> TransactionsScreen(
+                                    transactions,
+                                    onOpenTransaction = { id -> openTransactionId = id },
+                                    contentPadding = PaddingValues(bottom = 132.dp),
+                                    accountantMode = settings.prefs.accountantMode,
+                                )
+                                ACCOUNTS_TAB -> AccountsScreen(
+                                    accounts,
+                                    onOpenAccount = { id -> openAccountId = id },
+                                    onEditCard = { settings.startEditCard(it.id, it.name, it.cardLimit, it.statementDay) },
+                                    onTogglePin = { settings.setPinned(it.id, !it.isPinned) },
+                                    contentPadding = PaddingValues(bottom = 132.dp),
+                                )
+                                INVEST_TAB -> investState?.let {
+                                    InvestScreen(
+                                        it,
+                                        onOpenHolding = { id -> openHoldingId = id },
+                                        onAllot = { id -> invest.startAllot(id); investOverlay = InvestOverlay.Allot },
+                                        onNewSip = { invest.startSip(); investOverlay = InvestOverlay.NewSip },
+                                        onOpenPrices = { showPrices = true },
+                                        onOpenGains = { showGains = true },
+                                        onOpenMarkets = { showMarkets = true },
+                                        onNudgeTarget = invest::nudgeTarget,
+                                        onOpenSip = { id -> openSipId = id },
+                                        onOpenDeposit = { id -> openDepositId = id },
+                                        onCancelOrder = invest::cancelOrder,
+                                        contentPadding = PaddingValues(bottom = 132.dp),
+                                    )
+                                }
+                                else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    Text(
+                                        "${Tabs[currentTab].label} is not built yet",
+                                        style = MoneyTheme.type.bodyMd,
+                                        color = c.muted,
+                                    )
+                                }
+                            }
+                        }
+                        Box(
+                            Modifier
+                                .align(Alignment.BottomCenter)
+                                .navigationBarsPadding()
+                                .padding(horizontal = 10.dp, vertical = 14.dp),
+                        ) {
+                            MoneyBottomBar(Tabs, tab, onSelect = { if (it == MORE_TAB) showMore = true else tab = it })
+                        }
+                    }
+                }
             }
+        }
+
+        AnimatedVisibility(
+            visible = route == AppRoute.Tabs,
+            enter = if (reducedMotion) {
+                fadeIn(motion.reducedFade)
+            } else {
+                scaleIn(initialScale = 0.85f, animationSpec = motion.snappy) + fadeIn(motion.mediumFade)
+            },
+            exit = if (reducedMotion) {
+                fadeOut(motion.reducedFade)
+            } else {
+                scaleOut(targetScale = 0.85f, animationSpec = motion.snappy) + fadeOut(motion.fastFade)
+            },
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .navigationBarsPadding()
+                .padding(end = 22.dp, bottom = 98.dp),
+            label = "quickAddFab",
+        ) {
+            QuickAddFab(
+                // The + does what the page it is on needs: add an account on Accounts, an investment on Invest, an entry elsewhere.
+                onClick = {
+                    when (tab) {
+                        ACCOUNTS_TAB -> { settings.resetNewAccount(); showAddAccount = true }
+                        INVEST_TAB -> { invest.startTrade(TradeSide.Buy); invest.startDeposit(); investOverlay = InvestOverlay.Add }
+                        else -> showQuickAdd = true
+                    }
+                },
+            )
         }
     }
 }

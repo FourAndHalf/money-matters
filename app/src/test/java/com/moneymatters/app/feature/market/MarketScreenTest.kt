@@ -28,6 +28,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLooper
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -57,6 +58,13 @@ class MarketScreenTest {
 
     @After fun tearDown() = db.close()
 
+    private fun await(condition: () -> Boolean) {
+        compose.waitUntil(5_000) {
+            ShadowLooper.idleMainLooper()
+            condition()
+        }
+    }
+
     @Test fun `empty store asks for a download`() {
         runBlocking { db.clearAllTables() }
         compose.setContent { MoneyMattersTheme { MarketScreen(vm, held = emptyList(), onBack = {}) } }
@@ -66,21 +74,21 @@ class MarketScreenTest {
 
     @Test fun `search finds a stock and its page shows a scorecard and red flags`() {
         compose.setContent { MoneyMattersTheme { MarketScreen(vm, held = emptyList(), onBack = {}) } }
-        compose.waitUntil(5_000) { vm.loaded }
+        await { vm.loaded }
         compose.onNodeWithTag("search-field").performTextInput("reliance")
         compose.onNodeWithText("RELIANCE").assertIsDisplayed()
         compose.onNodeWithText("RELIANCE").performClick()
-        compose.waitUntil(5_000) { vm.openBars.isNotEmpty() }
+        await { vm.openBars.isNotEmpty() }
         compose.onNodeWithText("Scorecard").assertIsDisplayed()
         compose.onNodeWithText("Red flags").assertIsDisplayed()
         compose.onNodeWithText("+ Watch").performClick()
-        compose.waitUntil(5_000) { vm.watch.any { it.symbol == "RELIANCE" } }
+        await { vm.watch.any { it.symbol == "RELIANCE" } }
         compose.onNodeWithText("Watching ✓").assertIsDisplayed()
     }
 
     @Test fun `mood tab explains which factors are missing`() {
         compose.setContent { MoneyMattersTheme { MarketScreen(vm, held = emptyList(), onBack = {}) } }
-        compose.waitUntil(5_000) { vm.loaded }
+        await { vm.loaded }
         compose.onNodeWithText("Mood").performClick()
         compose.onNodeWithText("Market mood").assertIsDisplayed()
         compose.onNodeWithText("FII activity").assertIsDisplayed()
@@ -89,7 +97,7 @@ class MarketScreenTest {
 
     @Test fun `screener preset lists matching stocks`() {
         compose.setContent { MoneyMattersTheme { MarketScreen(vm, held = emptyList(), onBack = {}) } }
-        compose.waitUntil(5_000) { vm.loaded }
+        await { vm.loaded }
         compose.onNodeWithText("Screener").performClick()
         compose.onNodeWithText("Strong momentum").performClick()
         compose.onNodeWithText("Matches").assertIsDisplayed()

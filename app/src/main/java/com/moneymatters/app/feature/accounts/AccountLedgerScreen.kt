@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -32,6 +30,8 @@ import com.moneymatters.app.ui.components.GlyphChip
 import com.moneymatters.app.ui.components.ListRow
 import com.moneymatters.app.ui.components.Module
 import com.moneymatters.app.ui.components.ModuleHeader
+import com.moneymatters.app.ui.components.MoneyDropdownMenu
+import com.moneymatters.app.ui.components.MoneyDropdownMenuItem
 import com.moneymatters.app.ui.components.MoneyText
 import com.moneymatters.app.ui.components.Pill
 import com.moneymatters.app.ui.components.PillStyle
@@ -102,9 +102,13 @@ private fun BalanceHero(state: AccountLedgerState) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Box {
                 Pill(selectedPeriod, { periodExpanded = true }, trailingIcon = MoneyIcons.ChevronDown)
-                DropdownMenu(expanded = periodExpanded, onDismissRequest = { periodExpanded = false }) {
+                MoneyDropdownMenu(expanded = periodExpanded, onDismissRequest = { periodExpanded = false }) {
                     state.availablePeriods.forEach { period ->
-                        DropdownMenuItem(text = { Text(period) }, onClick = { selectedPeriod = period; periodExpanded = false })
+                        MoneyDropdownMenuItem(
+                            text = period,
+                            selected = period == selectedPeriod,
+                            onClick = { selectedPeriod = period; periodExpanded = false },
+                        )
                     }
                 }
             }

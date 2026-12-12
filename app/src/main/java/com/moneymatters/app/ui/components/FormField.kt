@@ -1,5 +1,13 @@
 package com.moneymatters.app.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -52,10 +60,33 @@ fun FormField(
     onFocusChange: ((Boolean) -> Unit)? = null,
 ) {
     val c = MoneyTheme.colors
+    val reducedMotion = MoneyTheme.reducedMotion
     var focused by remember { mutableStateOf(false) }
+    var lastError by remember { mutableStateOf("") }
+    if (error != null) lastError = error
+
+    val labelColor by animateColorAsState(
+        targetValue = if (error != null) c.negative else c.muted,
+        animationSpec = MoneyTheme.motion.snappyColor,
+        label = "formLabelColor",
+    )
+    val borderColor by animateColorAsState(
+        targetValue = when {
+            error != null -> c.negative
+            focused -> c.anchor
+            else -> c.outline
+        },
+        animationSpec = MoneyTheme.motion.snappyColor,
+        label = "formBorderColor",
+    )
+    val borderWidth by animateDpAsState(
+        targetValue = if (focused) 1.5.dp else 1.dp,
+        animationSpec = if (reducedMotion) snap() else MoneyTheme.motion.snappyDp,
+        label = "formBorderWidth",
+    )
     val textStyle: TextStyle = MoneyTheme.type.bodyLg.copy(color = c.ink)
     Column(modifier.fillMaxWidth()) {
-        Text(label, style = MoneyTheme.type.labelRegular, color = if (error != null) c.negative else c.muted)
+        Text(label, style = MoneyTheme.type.labelRegular, color = labelColor)
         Spacer(Modifier.height(6.dp))
         Box(
             Modifier
@@ -64,7 +95,7 @@ fun FormField(
                 .clip(MoneyTheme.shapes.md)
                 .background(c.surfaceLowest)
                 // DESIGN.md: focus is a 1.5dp charcoal border, no glow.
-                .border(if (focused) 1.5.dp else 1.dp, if (error != null) c.negative else if (focused) c.anchor else c.outline, MoneyTheme.shapes.md)
+                .border(borderWidth, borderColor, MoneyTheme.shapes.md)
                 .padding(horizontal = 14.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
@@ -87,8 +118,20 @@ fun FormField(
                     .then(if (testTag != null) Modifier.testTag(testTag) else Modifier),
             )
         }
-        if (error != null) {
-            Text(error, style = MoneyTheme.type.bodySm, color = c.negative, modifier = Modifier.padding(top = 4.dp))
+        AnimatedVisibility(
+            visible = error != null,
+            enter = if (reducedMotion) {
+                fadeIn(MoneyTheme.motion.reducedFade)
+            } else {
+                expandVertically(animationSpec = MoneyTheme.motion.snappyIntSize) + fadeIn(MoneyTheme.motion.mediumFade)
+            },
+            exit = if (reducedMotion) {
+                fadeOut(MoneyTheme.motion.reducedFade)
+            } else {
+                shrinkVertically(animationSpec = MoneyTheme.motion.snappyIntSize) + fadeOut(MoneyTheme.motion.fastFade)
+            },
+        ) {
+            Text(lastError, style = MoneyTheme.type.bodySm, color = c.negative, modifier = Modifier.padding(top = 4.dp))
         }
     }
 }

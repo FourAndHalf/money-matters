@@ -11,9 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -23,6 +21,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.moneymatters.app.ui.components.ConfirmDialog
 import com.moneymatters.app.ui.components.DetailTopBar
 import com.moneymatters.app.ui.components.FormField
 import com.moneymatters.app.ui.components.Module
@@ -101,18 +100,15 @@ fun BackupRestoreScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
 @Composable
 private fun RestoreConfirmDialog(onDismiss: () -> Unit, onConfirm: () -> Unit) {
     var typed by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Replace the current ledger?") },
-        text = {
-            Column {
-                Text("This overwrites every account and transaction with the chosen backup, then restarts the app. Type RESTORE to confirm.")
-                FormField("Confirm", typed, { typed = it }, modifier = Modifier.padding(top = 12.dp))
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onConfirm, enabled = typed == "RESTORE") { Text("Restore and restart") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
+    ConfirmDialog(
+        title = "Replace the current ledger?",
+        text = "This overwrites every account and transaction with the chosen backup, then restarts the app. Type RESTORE to confirm.",
+        confirmLabel = "Restore and restart",
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
+        confirmStyle = PillStyle.Destructive,
+        confirmEnabled = typed == "RESTORE",
+    ) {
+        FormField("Confirm", typed, { typed = it })
+    }
 }

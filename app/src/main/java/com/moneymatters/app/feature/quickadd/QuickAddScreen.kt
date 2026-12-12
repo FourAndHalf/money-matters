@@ -1,7 +1,15 @@
 package com.moneymatters.app.feature.quickadd
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -10,6 +18,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
@@ -23,8 +32,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -56,6 +67,8 @@ import com.moneymatters.app.ui.components.SearchField
 import com.moneymatters.app.ui.components.StatusBadge
 import com.moneymatters.app.ui.components.Tone
 import com.moneymatters.app.ui.components.evaluateAmountExpression
+import com.moneymatters.app.ui.components.pressScale
+import com.moneymatters.app.ui.components.rememberMoneyHaptics
 import com.moneymatters.app.ui.theme.MoneyTheme
 import java.time.format.DateTimeFormatter
 
@@ -104,6 +117,9 @@ fun QuickAddScreen(
     val suggestions = snapshot?.let { payeeSuggestions(it, form.payee) }.orEmpty().take(5)
     val margin = MoneyTheme.spacing.margin
     val status = WindowInsets.statusBars.asPaddingValues()
+    val motion = MoneyTheme.motion
+    val reducedMotion = MoneyTheme.reducedMotion
+    val haptics = rememberMoneyHaptics()
 
     // imePadding: the app draws edge to edge, so without it the keyboard would cover the amount buttons.
     Column(modifier.fillMaxSize().imePadding()) {
@@ -164,29 +180,46 @@ fun QuickAddScreen(
                             onDone = ::applyAmount,
                             onFocusChange = { amountFocused = it },
                         )
-                        if (amountFocused) {
-                            Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                listOf("+", "−", "×", "÷").forEach { op ->
+                        AnimatedVisibility(
+                            visible = amountFocused,
+                            enter = if (reducedMotion) {
+                                fadeIn(motion.reducedFade)
+                            } else {
+                                expandVertically(motion.fluidIntSize) + fadeIn(motion.mediumFade)
+                            },
+                            exit = if (reducedMotion) {
+                                fadeOut(motion.reducedFade)
+                            } else {
+                                shrinkVertically(motion.fluidIntSize) + fadeOut(motion.fastFade)
+                            },
+                            label = "amountFocusedActions",
+                        ) {
+                            Column {
+                                Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    listOf("+", "−", "×", "÷").forEach { op ->
+                                        OperatorChip(
+                                            op = op,
+                                            onClick = {
+                                                haptics.tick()
+                                                if (amountExpression.isNotEmpty() && amountExpression.last() !in "+−×÷") amountExpression += op
+                                            },
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                    }
+                                }
+                                if (result != null && amountExpression.any { it in "+−×÷-*/xX" }) {
+                                    Text("= ${result.formatInr(showPaise = result.value % 100 != 0L)}", style = MoneyTheme.type.metricCard, color = MoneyTheme.colors.muted, textAlign = TextAlign.End, modifier = Modifier.fillMaxWidth().padding(top = 10.dp))
+                                }
+                                Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Pill("Cancel", { haptics.tick(); amountExpression = ""; focusManager.clearFocus() }, modifier = Modifier.weight(1f), height = 44.dp)
                                     Pill(
-                                        op,
-                                        { if (amountExpression.isNotEmpty() && amountExpression.last() !in "+−×÷") amountExpression += op },
-                                        modifier = Modifier.weight(1f),
-                                        height = 40.dp,
+                                        "Done",
+                                        { haptics.tick(); applyAmount() },
+                                        style = PillStyle.Primary,
+                                        modifier = Modifier.weight(1f).alpha(if (result != null || amountExpression.isBlank()) 1f else 0.4f),
+                                        height = 44.dp,
                                     )
                                 }
-                            }
-                            if (result != null && amountExpression.any { it in "+−×÷-*/xX" }) {
-                                Text("= ${result.formatInr(showPaise = result.value % 100 != 0L)}", style = MoneyTheme.type.metricCard, color = MoneyTheme.colors.muted, textAlign = TextAlign.End, modifier = Modifier.fillMaxWidth().padding(top = 10.dp))
-                            }
-                            Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Pill("Cancel", { amountExpression = ""; focusManager.clearFocus() }, modifier = Modifier.weight(1f), height = 44.dp)
-                                Pill(
-                                    "Done",
-                                    ::applyAmount,
-                                    style = PillStyle.Primary,
-                                    modifier = Modifier.weight(1f).alpha(if (result != null || amountExpression.isBlank()) 1f else 0.4f),
-                                    height = 44.dp,
-                                )
                             }
                         }
                     }
@@ -352,18 +385,44 @@ fun QuickAddScreen(
             val canSave = form.payee.isNotBlank() && balanced && !viewModel.isSaving
             Pill(
                 "Save as draft",
-                onClick = { viewModel.save(asDraft = true) { prefs.recordSave(form.kind); onClose() } },
+                onClick = { viewModel.save(asDraft = true) { haptics.confirm(); prefs.recordSave(form.kind); onClose() } },
                 modifier = Modifier.weight(1f).alpha(if (canSave) 1f else 0.4f),
                 height = 48.dp,
             )
             Pill(
                 "Post",
-                onClick = { viewModel.save(asDraft = false) { prefs.recordSave(form.kind); onClose() } },
+                onClick = { viewModel.save(asDraft = false) { haptics.confirm(); prefs.recordSave(form.kind); onClose() } },
                 style = PillStyle.Primary,
                 modifier = Modifier.weight(1f).alpha(if (canSave) 1f else 0.4f),
                 height = 48.dp,
             )
         }
+    }
+}
+
+@Composable
+private fun OperatorChip(op: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val c = MoneyTheme.colors
+    val shape = MoneyTheme.shapes.full
+    val interactionSource = remember { MutableInteractionSource() }
+    Row(
+        modifier = modifier
+            .pressScale(interactionSource, pressedScale = 0.95f)
+            .height(40.dp)
+            .clip(shape)
+            .background(c.surfaceLowest)
+            .border(1.dp, c.outline, shape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        Text(op, style = MoneyTheme.type.labelRegular, color = c.ink, maxLines = 1)
     }
 }
 
