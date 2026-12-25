@@ -270,6 +270,9 @@ Every page is arranged by the same rules, so learning one teaches the rest.
 - **Don't offer what can't be finished.** A choice, a section or a page with nothing behind it is hidden until there is.
 - **A chevron means it opens a page** (`NavRow`). A row without one only informs or, in a list of entries or accounts, opens that item.
 
+- **Type into the figure, not beside it.** An amount is entered in the same big figure that shows it (`AmountField`); a form never repeats a value it is already showing. A sum shows its answer below only while it is being typed.
+- **Likely answers are pills, the rest is behind "More".** A choice with a few likely values shows them as pills, most used first, instead of a row that opens a list.
+
 ## Elevation & Depth
 
 Depth is quiet: modules sit on a hairline, never floating.

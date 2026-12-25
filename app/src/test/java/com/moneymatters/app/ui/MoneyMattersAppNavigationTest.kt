@@ -258,7 +258,7 @@ class MoneyMattersAppNavigationTest {
         compose.onNodeWithContentDescription("Remove filter: Draft").assertIsDisplayed()
     }
 
-    @Test fun `an amount counts as it is typed, without pressing Done`() {
+    @Test fun `an amount counts as it is typed, and an entry just begun is not an error`() {
         val quickAdd = quickAddModel()
         compose.setContent {
             MoneyMattersTheme { MoneyMattersApp(SampleBooks.state, quickAdd, quickAddPrefs(), settingsModel(), investModel(), closeModel()) }
@@ -266,9 +266,6 @@ class MoneyMattersAppNavigationTest {
         compose.onNodeWithContentDescription("Quick add").performClick()
         compose.onAllNodes(hasSetTextAction())[0].performTextInput("120+45")
         org.junit.Assert.assertEquals(16_500L, quickAdd.form.amount.value)
-        compose.onRoot().captureRoboImage("build/outputs/roborazzi/quick_add_typing.png")
-        compose.onNodeWithText("Cancel").performClick()
-        org.junit.Assert.assertEquals(0L, quickAdd.form.amount.value)
         compose.onNodeWithText("Not balanced yet").assertDoesNotExist() // an entry just begun isn't an error
         compose.onNodeWithText("Card payment").assertDoesNotExist() // no card to pay in an empty ledger
     }

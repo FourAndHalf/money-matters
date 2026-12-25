@@ -11,6 +11,7 @@ import com.moneymatters.app.core.ledger.PostingLine
 import com.moneymatters.app.core.money.Paise
 import com.moneymatters.app.core.money.formatInr
 import com.moneymatters.app.core.money.parseRupees
+import com.moneymatters.app.ui.components.asTyped
 import java.time.LocalDate
 
 /**
@@ -26,6 +27,25 @@ enum class EntryKind(val label: String, val toLabel: String, val fromLabel: Stri
     InvestBuy("Investment buy", "Holding", "Paid from"),
     InvestSell("Investment sell", "Received into", "Sold from"),
     Dividend("Dividend", "Received into", "Dividend source"),
+}
+
+/** How the page asks who the entry is with. */
+val EntryKind.payeeLabel: String get() = when (this) {
+    EntryKind.Expense -> "Paid to"
+    EntryKind.Income, EntryKind.Dividend -> "Received from"
+    EntryKind.Transfer, EntryKind.CardPayment -> "Name (optional)"
+    EntryKind.InvestBuy, EntryKind.InvestSell -> "Name"
+}
+
+/** Moving your own money has no payee, so these name themselves from their accounts when nothing is typed. */
+val EntryKind.namesItself: Boolean get() = this == EntryKind.Transfer || this == EntryKind.CardPayment
+
+/** [form] with a name filled in where the kind doesn't need one typed: `HDFC Bank to Wallet`, `HDFC Regalia payment`. */
+fun withAutomaticPayee(form: QuickAddForm, accountName: (String) -> String): QuickAddForm {
+    if (form.payee.isNotBlank() || !form.kind.namesItself || form.splits.isNotEmpty()) return form
+    val to = form.toAccountId ?: return form
+    val from = form.fromAccountId ?: return form
+    return form.copy(payee = if (form.kind == EntryKind.CardPayment) "${accountName(to)} payment" else "${accountName(from)} to ${accountName(to)}")
 }
 
 /** Which accounts the "to" (debited) side may pick from, archived accounts always excluded. */
@@ -125,12 +145,32 @@ fun withUsualAccount(form: QuickAddForm, snapshot: LedgerSnapshot, accounts: Lis
     return if (receives) form.copy(toAccountId = last.id) else form.copy(fromAccountId = last.id)
 }
 
+/**
+ * The accounts one side of a [kind] entry can use, most used first, so the likely answer is one tap away. Accounts used
+ * equally keep the order they came in.
+ */
+fun accountChoices(kind: EntryKind, receiving: Boolean, snapshot: LedgerSnapshot?, accounts: List<AccountEntity>): List<AccountEntity> {
+    val uses = snapshot?.postings.orEmpty().filter { (it.debitPaise != null) == receiving }.groupingBy { it.accountId }.eachCount()
+    return accounts.filter { if (receiving) kind.matchesTo(it) else kind.matchesFrom(it) }.sortedByDescending { uses[it.id] ?: 0 }
+}
+
+/** The split editor's first lines: the entry as it stands, so only what differs needs typing. */
+fun startingSplit(form: QuickAddForm): List<SplitLine> = listOf(
+    SplitLine(form.toAccountId, debitText = form.amount.asTyped()),
+    SplitLine(form.fromAccountId, creditText = form.amount.asTyped()),
+)
+
 /** The first thing [form] still needs before it can be saved, in the order the page asks for it; null when it is ready. */
 fun missingFrom(form: QuickAddForm): String? = when {
     form.splits.isEmpty() && form.amount.value <= 0 -> "Enter an amount"
-    form.payee.isBlank() -> "Add a payee"
+    form.payee.isBlank() && !(form.kind.namesItself && form.splits.isEmpty()) -> when (form.kind) {
+        EntryKind.Expense -> "Add who you paid"
+        EntryKind.Income, EntryKind.Dividend -> "Add who paid you"
+        else -> "Add a name"
+    }
     form.splits.isEmpty() && form.toAccountId == null -> "Choose: ${form.kind.toLabel.lowercase()}"
     form.splits.isEmpty() && form.fromAccountId == null -> "Choose: ${form.kind.fromLabel.lowercase()}"
+    form.splits.isEmpty() && form.toAccountId == form.fromAccountId -> "Choose two different accounts"
     !isBalanced(postingsFor(form)) -> "Debits and credits must match"
     else -> null
 }

@@ -160,4 +160,11 @@ class QuickAddTest {
         assertEquals(null, withUsualAccount(QuickAddForm(kind = EntryKind.Transfer, date = today), books, accounts).fromAccountId)
         assertEquals(null, withUsualAccount(QuickAddForm(kind = EntryKind.Expense, date = today), ledger(), accounts).fromAccountId)
     }
+
+    @Test fun `the accounts used most for a side come first, and only ones that side can use`() {
+        val books = ledger(moved("a", 3, "dining", "card"), moved("b", 9, "dining", "card"), moved("c", 1, "bank", "salary"))
+        assertEquals(listOf("card", "bank"), accountChoices(EntryKind.Expense, receiving = false, books, accounts).map { it.id })
+        assertEquals(listOf("dining"), accountChoices(EntryKind.Expense, receiving = true, books, accounts).map { it.id })
+        assertEquals(listOf("bank", "card"), accountChoices(EntryKind.Expense, receiving = false, null, accounts).map { it.id })
+    }
 }

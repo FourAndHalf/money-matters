@@ -26,6 +26,9 @@ class QuickAddViewModel(
 ) : ViewModel() {
 
     var form by mutableStateOf(QuickAddForm.empty(today()))
+    /** The day "Today" means in the form. */
+    val currentDate: LocalDate get() = today()
+
     var isSaving by mutableStateOf(false)
         private set
     var saveFailed by mutableStateOf(false)
@@ -103,6 +106,12 @@ class QuickAddViewModel(
                 isSaving = false
             }
         }
+    }
+
+    /** Called as the page opens. An entry nobody has started is dated today, even if the app has been open since yesterday. */
+    fun start() {
+        val untouched = form.amount.value == 0L && form.payee.isBlank() && form.note.isBlank() && form.splits.isEmpty()
+        if (untouched) form = form.copy(date = today())
     }
 
     fun reset() {
