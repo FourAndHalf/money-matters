@@ -28,9 +28,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -53,6 +55,7 @@ import com.moneymatters.app.core.ledger.AccountEntity
 import com.moneymatters.app.core.ledger.DecisionKind
 import com.moneymatters.app.core.ledger.PaymentMethod
 import com.moneymatters.app.core.ledger.PlanKind
+import com.moneymatters.app.core.money.Paise
 import com.moneymatters.app.core.money.formatInr
 import com.moneymatters.app.feature.books.displayName
 import com.moneymatters.app.feature.books.label
@@ -114,6 +117,8 @@ fun QuickAddScreen(
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
     var amountFocused by remember { mutableStateOf(false) }
+    // What the amount was before this round of typing, for Cancel.
+    var amountBefore by rememberSaveable { mutableLongStateOf(0L) }
     var pickerTarget by remember { mutableStateOf<PickerTarget?>(null) }
     var pickerQuery by rememberSaveable { mutableStateOf("") }
     var splitMode by rememberSaveable(form.kind) { mutableStateOf(form.splits.isNotEmpty()) }
@@ -123,9 +128,15 @@ fun QuickAddScreen(
     // How many times Save was tapped before the form was ready.
     var refusals by remember { mutableIntStateOf(0) }
 
+    LaunchedEffect(snapshot != null, form.kind) {
+        snapshot?.let { ledger -> update { withUsualAccount(it, ledger, accounts) } }
+    }
+
     val postings = postingsFor(form)
     val balanced = isBalanced(postings)
-    val suggestions = snapshot?.let { payeeSuggestions(it, form.payee) }.orEmpty().take(5)
+    val suggestions = snapshot?.let { payeeSuggestions(it, form.payee) }.orEmpty().take(if (form.payee.isBlank()) 3 else 5)
+        // Once one is chosen the list has done its job.
+        .let { list -> if (list.any { it.payee.equals(form.payee.trim(), ignoreCase = true) && it.toAccountId == form.toAccountId }) emptyList() else list }
     val margin = MoneyTheme.spacing.margin
     val status = WindowInsets.statusBars.asPaddingValues()
     val motion = MoneyTheme.motion
@@ -144,7 +155,7 @@ fun QuickAddScreen(
         ) {
             item("kind") {
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    EntryKind.entries.forEach { kind ->
+                    EntryKind.entries.filter { it == form.kind || it.isUsable(accounts) }.forEach { kind ->
                         Pill(
                             kind.label,
                             onClick = { update { it.copy(kind = kind, toAccountId = null, fromAccountId = null) } },
@@ -155,14 +166,16 @@ fun QuickAddScreen(
             }
             item("amount") {
                 val result = evaluateAmountExpression(amountExpression)?.takeIf { it.value > 0 }
-                fun applyAmount() {
-                    if (result != null) {
-                        update { it.copy(amount = result) }
-                        amountExpression = ""
-                        focusManager.clearFocus()
-                    } else if (amountExpression.isBlank()) {
-                        focusManager.clearFocus()
-                    }
+                // The amount follows every keystroke, so it counts whether or not Done is pressed before moving on.
+                fun type(text: String) {
+                    amountExpression = text
+                    val typed = if (text.isBlank()) Paise(amountBefore) else evaluateAmountExpression(text)?.takeIf { it.value >= 0 }
+                    if (typed != null) update { it.copy(amount = typed) }
+                }
+                fun finish() {
+                    if (result == null && amountExpression.isNotBlank()) return
+                    amountExpression = ""
+                    focusManager.clearFocus()
                 }
                 // Zero card padding so the tap area is the whole card; the padding moves inside the clickable Column.
                 Module(contentPadding = 0.dp) {
@@ -183,13 +196,16 @@ fun QuickAddScreen(
                         FormField(
                             "Type an amount, or a sum like 120+45×2",
                             amountExpression,
-                            onValueChange = { amountExpression = it },
+                            onValueChange = ::type,
                             modifier = Modifier.padding(top = 14.dp),
                             placeholder = "0",
                             keyboardType = KeyboardType.Decimal,
                             focusRequester = amountFocus,
-                            onDone = ::applyAmount,
-                            onFocusChange = { amountFocused = it },
+                            onDone = ::finish,
+                            onFocusChange = {
+                                if (it && !amountFocused && amountExpression.isBlank()) amountBefore = form.amount.value
+                                amountFocused = it
+                            },
                         )
                         AnimatedVisibility(
                             visible = amountFocused,
@@ -212,7 +228,7 @@ fun QuickAddScreen(
                                             op = op,
                                             onClick = {
                                                 haptics.tick()
-                                                if (amountExpression.isNotEmpty() && amountExpression.last() !in "+−×÷") amountExpression += op
+                                                if (amountExpression.isNotEmpty() && amountExpression.last() !in "+−×÷") type(amountExpression + op)
                                             },
                                             modifier = Modifier.weight(1f),
                                         )
@@ -222,10 +238,10 @@ fun QuickAddScreen(
                                     Text("= ${result.formatInr(showPaise = result.value % 100 != 0L)}", style = MoneyTheme.type.metricCard, color = MoneyTheme.colors.muted, textAlign = TextAlign.End, modifier = Modifier.fillMaxWidth().padding(top = 10.dp))
                                 }
                                 Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Pill("Cancel", { haptics.tick(); amountExpression = ""; focusManager.clearFocus() }, modifier = Modifier.weight(1f), height = 44.dp)
+                                    Pill("Cancel", { haptics.tick(); type(""); focusManager.clearFocus() }, modifier = Modifier.weight(1f), height = 44.dp)
                                     Pill(
                                         "Done",
-                                        { haptics.tick(); applyAmount() },
+                                        { haptics.tick(); finish() },
                                         style = PillStyle.Primary,
                                         modifier = Modifier.weight(1f).alpha(if (result != null || amountExpression.isBlank()) 1f else 0.4f),
                                         height = 44.dp,
@@ -332,7 +348,8 @@ fun QuickAddScreen(
                         expanded = showJournal,
                         onToggle = { if (!splitMode) showJournal = !showJournal },
                         subtitle = if (splitMode) "Split into ${form.splits.size} postings" else "Postings",
-                        action = { StatusBadge(if (balanced) "✓ Balanced" else "Not balanced yet", if (balanced) Tone.Positive else Tone.Negative) },
+                        // An entry just begun isn't wrong, only a split that doesn't add up is.
+                        action = if (balanced || splitMode) ({ StatusBadge(if (balanced) "✓ Balanced" else "Not balanced yet", if (balanced) Tone.Positive else Tone.Negative) }) else null,
                     )
                     CollapsibleBody(showJournal) {
                         Column {
@@ -368,6 +385,8 @@ fun QuickAddScreen(
                                         pickerTarget = null
                                     }
                                 }
+                            } else if (postings.isEmpty()) {
+                                Text("Shows both sides of the entry once it has an amount and its accounts.", style = MoneyTheme.type.bodySm, color = MoneyTheme.colors.muted)
                             } else {
                                 InnerPanel {
                                     postings.forEachIndexed { i, posting ->

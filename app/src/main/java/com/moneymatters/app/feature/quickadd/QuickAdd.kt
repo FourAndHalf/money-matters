@@ -97,6 +97,34 @@ fun postingsFor(form: QuickAddForm): List<PostingLine> {
     return listOf(PostingLine(to, debit = form.amount), PostingLine(from, credit = form.amount))
 }
 
+/**
+ * Whether there is anything to pick for this kind. Spending, income and transfers always show; the rest wait until an
+ * account they need exists (a card to pay off, a holding kept by hand), so the row offers nothing that can't be finished.
+ */
+fun EntryKind.isUsable(accounts: List<AccountEntity>): Boolean = when (this) {
+    EntryKind.Expense, EntryKind.Income, EntryKind.Transfer -> true
+    else -> accounts.any { matchesTo(it) } && accounts.any { matchesFrom(it) }
+}
+
+/**
+ * Fills the side of [form] that rarely changes with the account last used for the same kind of entry: what you pay with,
+ * or where income lands. The other side is the point of the entry, so it is always asked. Never replaces a choice.
+ */
+fun withUsualAccount(form: QuickAddForm, snapshot: LedgerSnapshot, accounts: List<AccountEntity>): QuickAddForm {
+    val receives = form.kind == EntryKind.Income
+    if (form.kind != EntryKind.Expense && form.kind != EntryKind.CardPayment && !receives) return form
+    if (form.splits.isNotEmpty() || (if (receives) form.toAccountId else form.fromAccountId) != null) return form
+    val byId = accounts.associateBy { it.id }
+    val postings = snapshot.postings.groupBy { it.transactionId }
+    val last = snapshot.transactions.sortedByDescending { it.date }.firstNotNullOfOrNull { t ->
+        val lines = postings[t.id].orEmpty()
+        val to = lines.singleOrNull { it.debitPaise != null }?.let { byId[it.accountId] } ?: return@firstNotNullOfOrNull null
+        val from = lines.singleOrNull { it.creditPaise != null }?.let { byId[it.accountId] } ?: return@firstNotNullOfOrNull null
+        if (!form.kind.matchesTo(to) || !form.kind.matchesFrom(from)) null else if (receives) to else from
+    } ?: return form
+    return if (receives) form.copy(toAccountId = last.id) else form.copy(fromAccountId = last.id)
+}
+
 /** The first thing [form] still needs before it can be saved, in the order the page asks for it; null when it is ready. */
 fun missingFrom(form: QuickAddForm): String? = when {
     form.splits.isEmpty() && form.amount.value <= 0 -> "Enter an amount"
