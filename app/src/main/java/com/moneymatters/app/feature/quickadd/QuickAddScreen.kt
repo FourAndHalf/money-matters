@@ -1,5 +1,6 @@
 package com.moneymatters.app.feature.quickadd
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.clickable
@@ -22,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,6 +44,7 @@ import com.moneymatters.app.core.money.Paise
 import com.moneymatters.app.feature.books.displayName
 import com.moneymatters.app.feature.books.label
 import com.moneymatters.app.ui.components.AmountField
+import com.moneymatters.app.ui.components.AnimatedRows
 import com.moneymatters.app.ui.components.CollapsibleBody
 import com.moneymatters.app.ui.components.CollapsibleModuleHeader
 import com.moneymatters.app.ui.components.DetailTopBar
@@ -57,9 +60,14 @@ import com.moneymatters.app.ui.components.PostingLineRow
 import com.moneymatters.app.ui.components.RowDivider
 import com.moneymatters.app.ui.components.StatusBadge
 import com.moneymatters.app.ui.components.Tone
+import com.moneymatters.app.ui.components.UnfoldWith
 import com.moneymatters.app.ui.components.amountWhileTyping
 import com.moneymatters.app.ui.components.asTyped
+import com.moneymatters.app.ui.components.clipHeight
+import com.moneymatters.app.ui.components.popIn
 import com.moneymatters.app.ui.components.rememberMoneyHaptics
+import com.moneymatters.app.ui.components.rememberSettled
+import com.moneymatters.app.ui.components.rememberSlideAcross
 import com.moneymatters.app.ui.components.shakeOn
 import com.moneymatters.app.ui.theme.MoneyTheme
 import kotlinx.coroutines.delay
@@ -93,6 +101,8 @@ fun QuickAddScreen(
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
     val splitMode = form.splits.isNotEmpty()
+    val lines = remember { SplitLineIds() }
+    val slideAcross = rememberSlideAcross()
     var splitPicker by remember { mutableStateOf<Int?>(null) }
     var showJournal by rememberSaveable(form.kind) { mutableStateOf(prefs.shouldAutoShowPreview(form.kind)) }
     // How many times Save was tapped before the form was ready.
@@ -183,128 +193,157 @@ fun QuickAddScreen(
                 }
             }
             Module {
-                if (splitMode) {
-                    // A split's lines are the amount, so here it only adds them up.
-                    Text("Total", style = MoneyTheme.type.labelRegular, color = MoneyTheme.colors.muted)
-                    val total = postings.fold(Paise.Zero) { sum, p -> sum + (p.debit ?: Paise.Zero) }
-                    MoneyText(total, style = MoneyTheme.type.metricHero, showPaise = total.value % 100 != 0L, modifier = Modifier.padding(top = 6.dp))
-                } else {
-                    fun type(text: String) {
-                        amountText = text
-                        update { it.copy(amount = amountWhileTyping(text)) }
-                    }
-                    AmountField(
-                        amountText,
-                        onTextChange = ::type,
-                        focusRequester = amountFocus,
-                        onNext = { if (form.kind.namesItself) focusManager.clearFocus() else payeeFocus.requestFocus() },
-                    )
-                }
-            }
-            Module {
-                val payee: @Composable (Modifier) -> Unit = { modifier ->
-                    PayeeChoice(
-                        form,
-                        memories = if (picked) emptyList() else memories.take(CHOICES_SHOWN),
-                        focusRequester = payeeFocus,
-                        onChange = { update { f -> f.copy(payee = it) } },
-                        onPick = { use(it); focusManager.clearFocus() },
-                        onDone = {
-                            // A known payee typed out in full fills in the rest, the same as picking it.
-                            memories.firstOrNull { it.payee.equals(form.payee.trim(), ignoreCase = true) }?.takeIf { form.toAccountId == null }?.let(::use)
-                            focusManager.clearFocus()
-                        },
-                        modifier = modifier,
-                    )
-                }
-                val to: @Composable (Modifier) -> Unit = { modifier ->
-                    AccountChoice(
-                        form.kind.toLabel,
-                        remember(snapshot, form.kind) { accountChoices(form.kind, receiving = true, snapshot, accounts) },
-                        form.toAccountId, modifier,
-                    ) { id -> focusManager.clearFocus(); update { it.copy(toAccountId = id) } }
-                }
-                val from: @Composable (Modifier) -> Unit = { modifier ->
-                    AccountChoice(
-                        form.kind.fromLabel,
-                        remember(snapshot, form.kind) { accountChoices(form.kind, receiving = false, snapshot, accounts) },
-                        form.fromAccountId, modifier,
-                    ) { id -> focusManager.clearFocus(); update { it.copy(fromAccountId = id) } }
-                }
-                // Asked in the order you would say it: "Swiggy, dining, from the card", but "from the bank to the wallet".
-                val questions = when {
-                    splitMode -> listOf(payee)
-                    form.kind.namesItself -> listOf(from, to, payee)
-                    else -> listOf(payee, to, from)
-                }
-                questions.forEachIndexed { i, question -> question(Modifier.padding(top = if (i == 0) 0.dp else 18.dp)) }
-                WhenChoice(form.date, viewModel.currentDate) { date -> update { it.copy(date = date) } }
-            }
-            if (splitMode) {
-                Module {
-                    ModuleHeader(
-                        "Split",
-                        subtitle = "Each line is one side of the entry",
-                        action = { StatusBadge(if (balanced) "✓ Balanced" else "Not balanced yet", if (balanced) Tone.Positive else Tone.Negative) },
-                    )
-                    InnerPanel {
-                        form.splits.forEachIndexed { index, line ->
-                            Column(Modifier.padding(vertical = 6.dp)) {
-                                ListRow(
-                                    title = accountLabel(line.accountId),
-                                    subtitle = "Account or category",
-                                    divider = false,
-                                    modifier = Modifier.clickable(role = Role.Button) { splitPicker = if (splitPicker == index) null else index },
-                                )
-                                if (splitPicker == index) {
-                                    AccountPicker(accounts, Modifier.padding(bottom = 10.dp)) { account ->
-                                        update { f -> f.copy(splits = f.splits.replaceAt(index) { it.copy(accountId = account.id) }) }
-                                        splitPicker = null
-                                    }
-                                }
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
-                                    FormField("Dr", line.debitText, onValueChange = { text -> update { f -> f.copy(splits = f.splits.replaceAt(index) { it.copy(debitText = text, creditText = "") }) } }, keyboardType = KeyboardType.Decimal, modifier = Modifier.weight(1f))
-                                    FormField("Cr", line.creditText, onValueChange = { text -> update { f -> f.copy(splits = f.splits.replaceAt(index) { it.copy(creditText = text, debitText = "") }) } }, keyboardType = KeyboardType.Decimal, modifier = Modifier.weight(1f))
-                                    if (form.splits.size > 2) {
-                                        Pill("✕", onClick = { splitPicker = null; update { f -> f.copy(splits = f.splits.filterIndexed { i, _ -> i != index }) } }, height = 52.dp)
-                                    }
-                                }
+                AnimatedContent(splitMode, Modifier.clipHeight(), transitionSpec = { slideAcross(targetState) }, label = "amountOrTotal") { splitting ->
+                    Column(Modifier.fillMaxWidth()) {
+                        if (splitting) {
+                            // A split's lines are the amount, so here it only adds them up.
+                            Text("Total", style = MoneyTheme.type.labelRegular, color = MoneyTheme.colors.muted)
+                            val total = postings.fold(Paise.Zero) { sum, p -> sum + (p.debit ?: Paise.Zero) }
+                            MoneyText(total, style = MoneyTheme.type.metricHero, showPaise = total.value % 100 != 0L, modifier = Modifier.padding(top = 6.dp))
+                        } else {
+                            fun type(text: String) {
+                                amountText = text
+                                update { it.copy(amount = amountWhileTyping(text)) }
                             }
-                            if (index < form.splits.lastIndex) RowDivider()
+                            AmountField(
+                                amountText,
+                                onTextChange = ::type,
+                                focusRequester = amountFocus,
+                                onNext = { if (form.kind.namesItself) focusManager.clearFocus() else payeeFocus.requestFocus() },
+                            )
                         }
                     }
-                    Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Pill("+ Add line", onClick = { update { it.copy(splits = it.splits + SplitLine()) } })
-                        Pill("Remove split", onClick = { splitPicker = null; update { it.copy(splits = emptyList()) } })
-                    }
                 }
             }
-            DetailsModule(
-                form.note, { update { f -> f.copy(note = it) } },
-                TransactionTags(form.decision, form.plan, form.paymentMethod),
-                { tags -> update { it.copy(decision = tags.decision, plan = tags.plan, paymentMethod = tags.paymentMethod) } },
-                isExpense = form.kind == EntryKind.Expense,
-                whenEmpty = "Note, tags, split",
-            ) {
-                if (!splitMode) {
-                    Pill("Split across accounts", onClick = { focusManager.clearFocus(); update { it.copy(splits = startingSplit(it)) } }, modifier = Modifier.padding(top = 16.dp), height = 34.dp)
-                }
-            }
-            // Nothing to preview until the entry has both its sides; a split shows its own.
-            if (balanced && !splitMode) {
+            // In a column of their own, so what unfolds under a module brings its gap along with it.
+            Column {
                 Module {
-                    CollapsibleModuleHeader("Journal", expanded = showJournal, onToggle = { showJournal = !showJournal }, subtitle = "How it goes into your books")
-                    CollapsibleBody(showJournal) {
+                    val payee: @Composable (EntryKind, Modifier) -> Unit = { kind, modifier ->
+                        PayeeChoice(
+                            form.copy(kind = kind),
+                            memories = if (picked) emptyList() else memories.take(CHOICES_SHOWN),
+                            focusRequester = payeeFocus,
+                            onChange = { update { f -> f.copy(payee = it) } },
+                            onPick = { use(it); focusManager.clearFocus() },
+                            onDone = {
+                                // A known payee typed out in full fills in the rest, the same as picking it.
+                                memories.firstOrNull { it.payee.equals(form.payee.trim(), ignoreCase = true) }?.takeIf { form.toAccountId == null }?.let(::use)
+                                focusManager.clearFocus()
+                            },
+                            modifier = modifier,
+                        )
+                    }
+                    val to: @Composable (EntryKind, Modifier) -> Unit = { kind, modifier ->
+                        AnimatedContent(kind, modifier.clipHeight(), transitionSpec = { slideAcross(targetState > initialState) }, label = "to") { shown ->
+                            AccountChoice(
+                                shown.toLabel,
+                                remember(snapshot, shown) { accountChoices(shown, receiving = true, snapshot, accounts) },
+                                form.toAccountId,
+                            ) { id -> focusManager.clearFocus(); update { it.copy(toAccountId = id) } }
+                        }
+                    }
+                    val from: @Composable (EntryKind, Modifier) -> Unit = { kind, modifier ->
+                        AnimatedContent(kind, modifier.clipHeight(), transitionSpec = { slideAcross(targetState > initialState) }, label = "from") { shown ->
+                            AccountChoice(
+                                shown.fromLabel,
+                                remember(snapshot, shown) { accountChoices(shown, receiving = false, snapshot, accounts) },
+                                form.fromAccountId,
+                            ) { id -> focusManager.clearFocus(); update { it.copy(fromAccountId = id) } }
+                        }
+                    }
+                    // Asked in the order you would say it: "Swiggy, dining, from the card", but "from the bank to the wallet".
+                    // Only a new order moves the questions; otherwise the payee stays put, still being typed, and just the pills change.
+                    AnimatedContent(
+                        form.kind to splitMode,
+                        Modifier.clipHeight(),
+                        contentKey = { (kind, splitting) -> splitting to kind.namesItself },
+                        transitionSpec = { slideAcross(targetState.first >= initialState.first) },
+                        label = "questions",
+                    ) { (kind, splitting) ->
+                        val questions = when {
+                            splitting -> listOf(payee)
+                            kind.namesItself -> listOf(from, to, payee)
+                            else -> listOf(payee, to, from)
+                        }
+                        Column { questions.forEachIndexed { i, question -> question(kind, Modifier.padding(top = if (i == 0) 0.dp else 18.dp)) } }
+                    }
+                    WhenChoice(form.date, viewModel.currentDate) { date -> update { it.copy(date = date) } }
+                }
+                UnfoldWith(form.splits.takeIf { it.isNotEmpty() }) { splits ->
+                    Module(Modifier.padding(top = MoneyTheme.spacing.gutter)) {
+                        ModuleHeader(
+                            "Split",
+                            subtitle = "Each line is one side of the entry",
+                            action = { StatusBadge(if (balanced) "✓ Balanced" else "Not balanced yet", if (balanced) Tone.Positive else Tone.Negative) },
+                        )
                         InnerPanel {
-                            postings.forEachIndexed { i, posting ->
-                                PostingLineRow(accountLabel(posting.accountId), posting.debit, posting.credit, Modifier.padding(vertical = 5.dp))
-                                if (i < postings.lastIndex) RowDivider(Modifier.padding(vertical = 2.dp))
+                            lines.matchTo(splits.size)
+                            AnimatedRows(splits.zip(lines.ids), key = { it.second }) { (line, id), divider ->
+                                // -1 for a line on its way out, which no longer changes anything.
+                                val index = lines.ids.indexOf(id)
+                                Column {
+                                    Column(Modifier.padding(vertical = 6.dp)) {
+                                        ListRow(
+                                            title = accountLabel(line.accountId),
+                                            subtitle = "Account or category",
+                                            divider = false,
+                                            modifier = Modifier.clickable(role = Role.Button) { splitPicker = if (splitPicker == index) null else index },
+                                        )
+                                        CollapsibleBody(splitPicker == index) {
+                                            AccountPicker(accounts, Modifier.padding(bottom = 10.dp)) { account ->
+                                                update { f -> f.copy(splits = f.splits.replaceAt(index) { it.copy(accountId = account.id) }) }
+                                                splitPicker = null
+                                            }
+                                        }
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
+                                            FormField("Dr", line.debitText, onValueChange = { text -> update { f -> f.copy(splits = f.splits.replaceAt(index) { it.copy(debitText = text, creditText = "") }) } }, keyboardType = KeyboardType.Decimal, modifier = Modifier.weight(1f))
+                                            FormField("Cr", line.creditText, onValueChange = { text -> update { f -> f.copy(splits = f.splits.replaceAt(index) { it.copy(creditText = text, debitText = "") }) } }, keyboardType = KeyboardType.Decimal, modifier = Modifier.weight(1f))
+                                            if (splits.size > 2) {
+                                                Pill("✕", onClick = { if (index >= 0) { splitPicker = null; lines.removeAt(index); update { f -> f.copy(splits = f.splits.filterIndexed { i, _ -> i != index }) } } }, height = 52.dp)
+                                            }
+                                        }
+                                    }
+                                    if (divider) RowDivider()
+                                }
                             }
+                        }
+                        Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Pill("+ Add line", onClick = { update { it.copy(splits = it.splits + SplitLine()) } })
+                            Pill("Remove split", onClick = { splitPicker = null; update { it.copy(splits = emptyList()) } })
                         }
                     }
                 }
             }
-            if (viewModel.saveFailed) Text("Couldn't save. Try again.", color = MoneyTheme.colors.negative, style = MoneyTheme.type.bodySm)
+            Column {
+                DetailsModule(
+                    form.note, { update { f -> f.copy(note = it) } },
+                    TransactionTags(form.decision, form.plan, form.paymentMethod),
+                    { tags -> update { it.copy(decision = tags.decision, plan = tags.plan, paymentMethod = tags.paymentMethod) } },
+                    isExpense = form.kind == EntryKind.Expense,
+                    whenEmpty = "Note, tags, split",
+                ) {
+                    CollapsibleBody(!splitMode) {
+                        Pill("Split across accounts", onClick = { focusManager.clearFocus(); update { it.copy(splits = startingSplit(it)) } }, modifier = Modifier.padding(top = 16.dp), height = 34.dp)
+                    }
+                }
+                // Nothing to preview until the entry has both its sides; a split shows its own.
+                UnfoldWith(postings.takeIf { balanced && !splitMode }) { postings ->
+                    Module(Modifier.padding(top = MoneyTheme.spacing.gutter)) {
+                        CollapsibleModuleHeader("Journal", expanded = showJournal, onToggle = { showJournal = !showJournal }, subtitle = "How it goes into your books")
+                        CollapsibleBody(showJournal) {
+                            InnerPanel {
+                                postings.forEachIndexed { i, posting ->
+                                    PostingLineRow(accountLabel(posting.accountId), posting.debit, posting.credit, Modifier.padding(vertical = 5.dp))
+                                    if (i < postings.lastIndex) RowDivider(Modifier.padding(vertical = 2.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+                CollapsibleBody(viewModel.saveFailed) {
+                    Text("Couldn't save. Try again.", color = MoneyTheme.colors.negative, style = MoneyTheme.type.bodySm, modifier = Modifier.padding(top = MoneyTheme.spacing.gutter))
+                }
+            }
         }
         MissingHint(missing.takeIf { refusals > 0 })
         Row(
@@ -342,10 +381,26 @@ private fun PayeeChoice(
             onDone = onDone,
             testTag = "payee",
         )
-        if (memories.isNotEmpty()) {
-            ChoiceFlow(Modifier.padding(top = 10.dp)) { memories.forEach { memory -> Pill(memory.payee, { onPick(memory) }, height = 34.dp) } }
+        UnfoldWith(memories.takeIf { it.isNotEmpty() }) { shown ->
+            val settled = rememberSettled()
+            ChoiceFlow(Modifier.padding(top = 10.dp)) {
+                shown.forEach { memory -> key(memory.payee) { Pill(memory.payee, { onPick(memory) }, modifier = Modifier.popIn(settled), height = 34.dp) } }
+            }
         }
     }
+}
+
+/** Tells a split's lines apart while they come and go; the lines themselves are only told by their place. */
+private class SplitLineIds {
+    private var next = 0
+    val ids = mutableListOf<Int>()
+
+    fun matchTo(size: Int) {
+        while (ids.size < size) ids += next++
+        while (ids.size > size) ids.removeAt(ids.lastIndex)
+    }
+
+    fun removeAt(index: Int) { ids.removeAt(index) }
 }
 
 private fun List<SplitLine>.replaceAt(index: Int, block: (SplitLine) -> SplitLine): List<SplitLine> =

@@ -1,6 +1,10 @@
 package com.moneymatters.app.feature.accounts
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
@@ -13,6 +17,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
@@ -24,19 +29,21 @@ import com.moneymatters.app.core.ledger.PostingLine
 import com.moneymatters.app.core.money.formatInr
 import com.moneymatters.app.core.money.parseRupees
 import com.moneymatters.app.feature.books.label
-import com.moneymatters.app.ui.components.AccountCardFace
 import com.moneymatters.app.feature.onboarding.NewAccountDraft
 import com.moneymatters.app.feature.onboarding.OPENING_EQUITY_ACCOUNT
 import com.moneymatters.app.feature.onboarding.isValidOptionalAmount
 import com.moneymatters.app.feature.onboarding.openingPaise
 import com.moneymatters.app.feature.onboarding.shortLabel
 import com.moneymatters.app.feature.onboarding.toLedgerType
+import com.moneymatters.app.ui.components.AccountCardFace
+import com.moneymatters.app.ui.components.CollapsibleBody
 import com.moneymatters.app.ui.components.DetailTopBar
 import com.moneymatters.app.ui.components.FormField
 import com.moneymatters.app.ui.components.Module
 import com.moneymatters.app.ui.components.Pill
 import com.moneymatters.app.ui.components.PillStyle
 import com.moneymatters.app.ui.components.SegmentedControl
+import com.moneymatters.app.ui.components.rememberSlideAcross
 import com.moneymatters.app.ui.theme.MoneyTheme
 import java.time.LocalDate
 
@@ -98,21 +105,27 @@ fun AddAccountScreen(
                 // A live preview, so the card you are adding looks like it will in the stack. A loan has no card.
                 val limit = parseRupees(draft.creditLimit)
                 val owedOrHeld = parseRupees(draft.openingBalance) ?: com.moneymatters.app.core.money.Paise.Zero
-                androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().height(176.dp).clip(MoneyTheme.shapes.xl)) {
-                    AccountCardFace(
-                        finish = draft.kind.finish(),
-                        typeLabel = draft.kind.label(),
-                        name = draft.name.ifBlank { if (isCard) "Card name" else "Account name" },
-                        amountLabel = if (owed) "Owed" else "Balance",
-                        amount = owedOrHeld,
-                        footLeft = if (isCard) (limit?.let { "Limit ${it.formatInr()}" } ?: "Limit") else "",
-                        footRight = if (isCard && draft.statementDay.isNotBlank()) "Statement ${draft.statementDay}" else "",
-                        glyph = draft.kind.glyph(),
-                    )
+                val slideAcross = rememberSlideAcross()
+                AnimatedContent(
+                    draft.kind, Modifier.animateItem().fillMaxWidth().height(176.dp).clip(MoneyTheme.shapes.xl),
+                    transitionSpec = { slideAcross(targetState > initialState) }, label = "cardPreview",
+                ) { kind ->
+                    Box(Modifier.fillMaxSize()) {
+                        AccountCardFace(
+                            finish = kind.finish(),
+                            typeLabel = kind.label(),
+                            name = draft.name.ifBlank { if (isCard) "Card name" else "Account name" },
+                            amountLabel = if (owed) "Owed" else "Balance",
+                            amount = owedOrHeld,
+                            footLeft = if (isCard) (limit?.let { "Limit ${it.formatInr()}" } ?: "Limit") else "",
+                            footRight = if (isCard && draft.statementDay.isNotBlank()) "Statement ${draft.statementDay}" else "",
+                            glyph = kind.glyph(),
+                        )
+                    }
                 }
             }
             item("fields") {
-                Module {
+                Module(Modifier.animateItem(fadeInSpec = null)) {
                     SegmentedControl(AddableKinds, draft.kind, { onChange(draft.copy(kind = it)) }, { it.shortLabel() })
                     Column(Modifier.padding(top = 12.dp)) {
                         FormField(
@@ -128,7 +141,7 @@ fun AddAccountScreen(
                             testTag = "opening-balance-field",
                         )
                     }
-                    if (isCard) {
+                    CollapsibleBody(isCard) {
                         Column(Modifier.padding(top = 10.dp)) {
                             FormField("Credit limit (₹)", draft.creditLimit, { onChange(draft.copy(creditLimit = it)) }, placeholder = "e.g. 1,00,000", keyboardType = KeyboardType.Decimal, testTag = "card-limit-field")
                         }
@@ -142,15 +155,16 @@ fun AddAccountScreen(
                     }
                 }
             }
-            error?.let { item("error") { Text(it, style = MoneyTheme.type.bodyMd, color = MoneyTheme.colors.negative) } }
+            error?.let { item("error") { Text(it, style = MoneyTheme.type.bodyMd, color = MoneyTheme.colors.negative, modifier = Modifier.animateItem()) } }
         }
         Column(Modifier.padding(horizontal = margin, vertical = 12.dp)) {
+            val readiness by animateFloatAsState(if (canSave) 1f else 0.4f, if (MoneyTheme.reducedMotion) snap() else MoneyTheme.motion.fluid, label = "canSave")
             Pill(
                 if (isSaving) "Saving…" else "Save account",
                 onClick = { if (canSave) onSave() },
                 style = PillStyle.Primary,
                 height = 44.dp,
-                modifier = Modifier.fillMaxWidth().alpha(if (canSave) 1f else 0.4f),
+                modifier = Modifier.fillMaxWidth().alpha(readiness),
             )
         }
     }

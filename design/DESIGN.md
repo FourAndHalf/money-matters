@@ -297,6 +297,11 @@ Motion shows where things come from and confirms what was done. It uses springs,
 - **Opening from a button** (`CircularReveal`): pages opened by the + button grow out of it as an ink circle and close back into it, while the page behind recedes.
 - **Opening from a row** (`sharedContainer`): a transaction row grows into its page's hero, and back.
 - **Moving selections** (`animateThumb`): the bottom-bar pill and segmented thumb lead with one edge and trail with the other, so they stretch with speed.
+- **Switching sides** (`rememberSlideAcross`): what a toggle or a choice of kind shows comes in from the side it sits on, and the old content leaves the other way. What both sides share, such as a payee being typed, stays put.
+- **Unfolding** (`CollapsibleBody`, `UnfoldWith`): panels, errors and extra questions open downwards from their top edge and push the rest along. They close with their content still in them. A chevron that opens something turns with it (`Pill(expanded = …)`).
+- **Lists that change** (`AnimatedRows`): a row that goes folds away, one that comes unfolds with a brief tint, and one whose place changes slides to it, so you can follow a category from one group to another. For a list too long for that, such as filtered transactions, `refreshOn` dips and settles the whole.
+- **Pills:** fill, width and chevron ease between states; the label always stays readable against the fill. One that joins a row pops in (`popIn`), but nothing pops on a page's first frame.
+- **Never lag behind:** things that sit below growing content move with it. Don't put `animateItem` placement on lazy items below one that unfolds, or they overlap while catching up.
 - **Press:** controls sink and spring back.
 - **Something is missing** (`shakeOn`): a short shake, a warning haptic and a line naming what to fill in.
 - **Done** (`ToastHost`): a dark pill drops from the top with a check that draws itself. It leaves after 2.6s, or on a swipe up.

@@ -1,5 +1,6 @@
 package com.moneymatters.app.feature.settings
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.clickable
@@ -17,7 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,6 +46,7 @@ import com.moneymatters.app.core.ledger.label
 import com.moneymatters.app.core.ledger.moneyMap
 import com.moneymatters.app.core.money.formatInr
 import com.moneymatters.app.feature.books.displayName
+import com.moneymatters.app.ui.components.AnimatedRows
 import com.moneymatters.app.ui.components.CollapsibleBody
 import com.moneymatters.app.ui.components.CollapsibleModuleHeader
 import com.moneymatters.app.ui.components.ConfirmDialog
@@ -59,6 +61,8 @@ import com.moneymatters.app.ui.components.PillStyle
 import com.moneymatters.app.ui.components.RowDivider
 import com.moneymatters.app.ui.components.SegmentedControl
 import com.moneymatters.app.ui.components.Toggle
+import com.moneymatters.app.ui.components.UnfoldWith
+import com.moneymatters.app.ui.components.rememberSlideAcross
 import com.moneymatters.app.ui.icons.MoneyIcons
 import com.moneymatters.app.ui.theme.MoneyTheme
 
@@ -81,7 +85,8 @@ fun AccountsEditorScreen(viewModel: SettingsViewModel, onBack: () -> Unit, onAdd
     var unfolded by rememberSaveable { mutableStateOf(emptyList<String>()) }
     var deleting by remember { mutableStateOf<AccountEntity?>(null) }
     var deleteError by remember { mutableStateOf<String?>(null) }
-    val groups = remember(snapshot, essentials, side) { editorGroups(snapshot?.accounts.orEmpty(), essentials, side) }
+    val lists = EditorSide.entries.map { rememberLazyListState() }
+    val slideAcross = rememberSlideAcross()
 
     val margin = MoneyTheme.spacing.margin
     val status = WindowInsets.statusBars.asPaddingValues()
@@ -101,59 +106,68 @@ fun AccountsEditorScreen(viewModel: SettingsViewModel, onBack: () -> Unit, onAdd
                 EditorView.entries, view, { view = it; openId = null; deleteError = null }, { it.name },
                 modifier = Modifier.padding(horizontal = margin, vertical = MoneyTheme.spacing.sm),
             )
-            SegmentedControl(
-                EditorSide.entries.filter { it.view == view }, side,
-                { if (view == EditorView.Accounts) accountSide = it else categorySide = it; openId = null; deleteError = null }, { it.name },
-                modifier = Modifier.padding(start = margin, end = margin, bottom = MoneyTheme.spacing.sm),
-            )
+            AnimatedContent(view, transitionSpec = { slideAcross(targetState > initialState) }, label = "sides") { shownView ->
+                SegmentedControl(
+                    EditorSide.entries.filter { it.view == shownView }, if (shownView == EditorView.Accounts) accountSide else categorySide,
+                    { if (shownView == EditorView.Accounts) accountSide = it else categorySide = it; openId = null; deleteError = null }, { it.name },
+                    modifier = Modifier.padding(start = margin, end = margin, bottom = MoneyTheme.spacing.sm),
+                )
+            }
         }
-        LazyColumn(
-            contentPadding = PaddingValues(start = margin, top = MoneyTheme.spacing.sm, end = margin, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(MoneyTheme.spacing.gutter),
-        ) {
-            item("add-$side") {
-                Column {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (side == EditorSide.Assets) Pill("+ Bank or cash", { onAddAccount(AccountKind.Bank) })
-                        if (side == EditorSide.Liabilities) Pill("+ Card or loan", { onAddAccount(AccountKind.CreditCard) })
-                        else Pill(if (adding) "Cancel" else if (side == EditorSide.Assets) "+ Other asset" else "+ Add category", { adding = !adding })
-                    }
-                    CollapsibleBody(adding) {
-                        AddForm(side, viewModel, onAdded = { adding = false }, modifier = Modifier.padding(top = MoneyTheme.spacing.gutter))
+        // One list per side, so each keeps its place and the toggle can slide from one to the next.
+        AnimatedContent(side, Modifier.weight(1f), transitionSpec = { slideAcross(targetState > initialState) }, label = "sideList") { shownSide ->
+            val groups = remember(snapshot, essentials, shownSide) { editorGroups(snapshot?.accounts.orEmpty(), essentials, shownSide) }
+            LazyColumn(
+                Modifier.fillMaxSize(),
+                state = lists[shownSide.ordinal],
+                contentPadding = PaddingValues(start = margin, top = MoneyTheme.spacing.sm, end = margin, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(MoneyTheme.spacing.gutter),
+            ) {
+                item("add") {
+                    Column {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (shownSide == EditorSide.Assets) Pill("+ Bank or cash", { onAddAccount(AccountKind.Bank) })
+                            if (shownSide == EditorSide.Liabilities) Pill("+ Card or loan", { onAddAccount(AccountKind.CreditCard) })
+                            else Pill(if (adding) "Cancel" else if (shownSide == EditorSide.Assets) "+ Other asset" else "+ Add category", { adding = !adding })
+                        }
+                        CollapsibleBody(adding && shownSide == side) {
+                            AddForm(shownSide, viewModel, onAdded = { adding = false }, modifier = Modifier.padding(top = MoneyTheme.spacing.gutter))
+                        }
                     }
                 }
-            }
-            items(groups, key = { "$side-${it.title}" }) { group ->
-                val open = !group.folded || group.title in unfolded
-                Module(Modifier.animateItem()) {
-                    if (group.folded) {
-                        CollapsibleModuleHeader(
-                            group.title, expanded = open, subtitle = "${group.accounts.size}",
-                            onToggle = { unfolded = if (open) unfolded - group.title else unfolded + group.title },
-                        )
-                    } else {
-                        ModuleHeader(group.title, subtitle = group.hint)
-                    }
-                    CollapsibleBody(open) {
-                        group.accounts.forEachIndexed { i, account ->
-                            key(account.id) {
-                                AccountRow(
-                                    account, group.title,
-                                    isEssential = account.displayName() in essentials,
-                                    viewModel = viewModel,
-                                    divider = i < group.accounts.lastIndex,
-                                    isOpen = openId == account.id,
-                                    error = deleteError.takeIf { openId == account.id },
-                                    onToggle = { deleteError = null; openId = if (openId == account.id) null else account.id },
-                                    onDelete = { deleteError = null; deleting = account },
+                // One item, not one each: a group that grows pushes the next ones along with it, with nothing to catch up.
+                item("groups") {
+                    AnimatedRows(groups, key = { it.title }, tint = false) { group, more ->
+                        val open = !group.folded || group.title in unfolded
+                        Module(if (more) Modifier.padding(bottom = MoneyTheme.spacing.gutter) else Modifier) {
+                            if (group.folded) {
+                                CollapsibleModuleHeader(
+                                    group.title, expanded = open, subtitle = "${group.accounts.size}",
+                                    onToggle = { unfolded = if (open) unfolded - group.title else unfolded + group.title },
                                 )
+                            } else {
+                                ModuleHeader(group.title, subtitle = group.hint)
+                            }
+                            CollapsibleBody(open) {
+                                AnimatedRows(group.accounts, key = { it.id }) { account, divider ->
+                                    AccountRow(
+                                        account, group.title,
+                                        isEssential = account.displayName() in essentials,
+                                        viewModel = viewModel,
+                                        divider = divider,
+                                        isOpen = openId == account.id,
+                                        error = deleteError.takeIf { openId == account.id },
+                                        onToggle = { deleteError = null; openId = if (openId == account.id) null else account.id },
+                                        onDelete = { deleteError = null; deleting = account },
+                                    )
+                                }
                             }
                         }
                     }
                 }
-            }
-            if (side == EditorSide.Assets) snapshot?.let { snap ->
-                item("sits") { MoneySitsModule(moneyMap(snap)) }
+                if (shownSide == EditorSide.Assets) snapshot?.let { snap ->
+                    item("sits") { MoneySitsModule(moneyMap(snap)) }
+                }
             }
         }
     }
@@ -222,14 +236,16 @@ private fun AccountRow(
                     }
                     if (account.type == AccountType.Asset) AssetOptions(account, viewModel, isKept)
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Pill(
-                        if (account.isArchived) "Unarchive" else "Archive",
-                        onClick = { if (account.isArchived) viewModel.unarchiveAccount(account.id) else viewModel.archiveAccount(account.id) },
-                    )
-                    if (account.type != AccountType.Equity) Pill("Delete", onClick = onDelete, style = PillStyle.Destructive)
+                Column {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Pill(
+                            if (account.isArchived) "Unarchive" else "Archive",
+                            onClick = { if (account.isArchived) viewModel.unarchiveAccount(account.id) else viewModel.archiveAccount(account.id) },
+                        )
+                        if (account.type != AccountType.Equity) Pill("Delete", onClick = onDelete, style = PillStyle.Destructive)
+                    }
+                    UnfoldWith(error) { Text(it, style = MoneyTheme.type.bodySm, color = MoneyTheme.colors.negative, modifier = Modifier.padding(top = 10.dp)) }
                 }
-                if (error != null) Text(error, style = MoneyTheme.type.bodySm, color = MoneyTheme.colors.negative)
             }
         }
         if (divider) RowDivider()

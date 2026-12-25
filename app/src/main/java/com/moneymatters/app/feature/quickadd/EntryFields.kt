@@ -1,10 +1,5 @@
 package com.moneymatters.app.feature.quickadd
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -15,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -33,6 +29,7 @@ import com.moneymatters.app.core.ledger.PlanKind
 import com.moneymatters.app.core.ledger.TransactionTags
 import com.moneymatters.app.feature.books.displayName
 import com.moneymatters.app.feature.books.label
+import com.moneymatters.app.ui.components.AnimatedRows
 import com.moneymatters.app.ui.components.CollapsibleBody
 import com.moneymatters.app.ui.components.CollapsibleModuleHeader
 import com.moneymatters.app.ui.components.DatePick
@@ -43,6 +40,10 @@ import com.moneymatters.app.ui.components.Module
 import com.moneymatters.app.ui.components.Pill
 import com.moneymatters.app.ui.components.PillStyle
 import com.moneymatters.app.ui.components.SearchField
+import com.moneymatters.app.ui.components.UnfoldWith
+import com.moneymatters.app.ui.components.easeSize
+import com.moneymatters.app.ui.components.popIn
+import com.moneymatters.app.ui.components.rememberSettled
 import com.moneymatters.app.ui.icons.MoneyIcons
 import com.moneymatters.app.ui.theme.MoneyTheme
 import java.time.LocalDate
@@ -58,7 +59,7 @@ internal const val CHOICES_SHOWN = 6
 
 @Composable
 internal fun ChoiceFlow(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    FlowRow(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
+    FlowRow(modifier.fillMaxWidth().easeSize(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
 }
 
 /** One side of the entry as pills, likeliest first, so most entries never open a list. "More" searches the rest. */
@@ -68,6 +69,7 @@ internal fun AccountChoice(label: String, choices: List<AccountEntity>, selected
     // One picked from the search joins the pills, so what is chosen is always in sight.
     val top = if (choices.size <= CHOICES_SHOWN + 1) choices else choices.take(CHOICES_SHOWN)
     val shown = top + choices.filter { it.id == selectedId && it !in top }
+    val settled = rememberSettled()
     Column(modifier) {
         Text(label, style = MoneyTheme.type.labelRegular, color = MoneyTheme.colors.muted)
         if (choices.isEmpty()) {
@@ -76,17 +78,19 @@ internal fun AccountChoice(label: String, choices: List<AccountEntity>, selected
         }
         ChoiceFlow(Modifier.padding(top = 8.dp)) {
             shown.forEach { account ->
-                Pill(
-                    account.displayName(),
-                    { searching = false; onSelect(account.id) },
-                    style = if (account.id == selectedId) PillStyle.Primary else PillStyle.Secondary,
-                    height = 34.dp,
-                    modifier = Modifier.semantics { selected = account.id == selectedId },
-                )
+                key(account.id) {
+                    Pill(
+                        account.displayName(),
+                        { searching = false; onSelect(account.id) },
+                        style = if (account.id == selectedId) PillStyle.Primary else PillStyle.Secondary,
+                        height = 34.dp,
+                        modifier = Modifier.popIn(settled).semantics { selected = account.id == selectedId },
+                    )
+                }
             }
-            if (choices.size > top.size) Pill("More", { searching = !searching }, height = 34.dp, trailingIcon = MoneyIcons.ChevronDown)
+            if (choices.size > top.size) Pill("More", { searching = !searching }, height = 34.dp, trailingIcon = MoneyIcons.ChevronDown, expanded = searching)
         }
-        if (searching) AccountPicker(choices, Modifier.padding(top = 10.dp)) { searching = false; onSelect(it.id) }
+        CollapsibleBody(searching) { AccountPicker(choices, Modifier.padding(top = 10.dp)) { searching = false; onSelect(it.id) } }
     }
 }
 
@@ -119,8 +123,8 @@ internal fun AccountPicker(
     InnerPanel(modifier) {
         SearchField(query, { query = it }, placeholder = "Search")
         Column(Modifier.padding(top = 6.dp)) {
-            filtered.forEachIndexed { i, account ->
-                ListRow(account.displayName(), divider = i < filtered.lastIndex, modifier = Modifier.clickable { onPick(account) })
+            AnimatedRows(filtered, key = { it.id }, tint = false) { account, divider ->
+                ListRow(account.displayName(), divider = divider, modifier = Modifier.clickable { onPick(account) })
             }
         }
     }
@@ -152,20 +156,10 @@ private fun <T> TagRow(
 
 /** What still stands between the form and saving it; shown after a tap that couldn't save, gone once [missing] is null. */
 @Composable
-internal fun MissingHint(missing: String?) {
-    val motion = MoneyTheme.motion
-    val reducedMotion = MoneyTheme.reducedMotion
-    // Kept while the hint folds away, so it closes with its words still in it.
-    var last by remember { mutableStateOf(missing.orEmpty()) }
-    if (missing != null) last = missing
-    AnimatedVisibility(
-        visible = missing != null,
-        enter = if (reducedMotion) fadeIn(motion.reducedFade) else expandVertically(motion.fluidIntSize) + fadeIn(motion.mediumFade),
-        exit = if (reducedMotion) fadeOut(motion.reducedFade) else shrinkVertically(motion.fluidIntSize) + fadeOut(motion.fastFade),
-        label = "missingHint",
-    ) {
+internal fun MissingHint(missing: String?) = Column {
+    UnfoldWith(missing) {
         Text(
-            last,
+            it,
             style = MoneyTheme.type.labelRegular,
             color = MoneyTheme.colors.negative,
             textAlign = TextAlign.Center,
@@ -194,7 +188,7 @@ internal fun DetailsModule(
             Column {
                 FormField("Note", note, onValueChange = onNote, placeholder = "Optional")
                 TagRow("Payment method", PaymentMethod.entries, tags.paymentMethod, PaymentMethod::label, modifier = Modifier.padding(top = 16.dp)) { onTags(tags.copy(paymentMethod = it)) }
-                if (isExpense) {
+                CollapsibleBody(isExpense) {
                     TagRow("Need / want", DecisionKind.entries, tags.decision, { it.name }, modifier = Modifier.padding(top = 14.dp)) { onTags(tags.copy(decision = it)) }
                     TagRow("Planned", PlanKind.entries, tags.plan, { it.name }, modifier = Modifier.padding(top = 14.dp)) { onTags(tags.copy(plan = it)) }
                 }

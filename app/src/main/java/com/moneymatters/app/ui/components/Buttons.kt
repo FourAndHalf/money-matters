@@ -3,6 +3,8 @@ package com.moneymatters.app.ui.components
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -31,7 +33,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
@@ -40,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import com.moneymatters.app.ui.icons.MoneyIcons
 import com.moneymatters.app.ui.theme.MoneyMotion
 import com.moneymatters.app.ui.theme.MoneyTheme
+import kotlin.math.abs
 
 enum class PillStyle { Secondary, Primary, OnDark, Destructive }
 
@@ -55,12 +60,14 @@ fun Pill(
     style: PillStyle = PillStyle.Secondary,
     height: Dp = 30.dp,
     trailingIcon: ImageVector? = null,
+    /** Turns a [trailingIcon] chevron over while what it opens is open. */
+    expanded: Boolean = false,
 ) {
     val c = MoneyTheme.colors
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val haptics = rememberMoneyHaptics()
-    val (targetBg, fg, targetStroke) = when (style) {
+    val (targetBg, targetFg, targetStroke) = when (style) {
         PillStyle.Secondary -> Triple(if (pressed) c.surface else c.surfaceLowest, c.ink, c.outline)
         PillStyle.Primary -> {
             val fill = if (pressed) c.anchorPressed else c.anchor
@@ -75,11 +82,18 @@ fun Pill(
         PillStyle.Destructive -> Triple(if (pressed) c.negativeContainer else c.surfaceLowest, c.negative, c.negative)
     }
     val bg by animateColorAsState(targetBg, MoneyTheme.motion.snappyColor, label = "pillBg")
+    // Being chosen turns the pill from light to dark or back. Text fading the other way would vanish where they meet,
+    // so it switches there instead, to whichever of the two reads better.
+    val fg = if (style == PillStyle.Primary || style == PillStyle.Secondary) {
+        listOf(targetFg, c.ink, c.onAnchor).maxBy { abs(it.luminance() - bg.luminance()) }
+    } else targetFg
     val stroke by animateColorAsState(targetStroke, MoneyTheme.motion.snappyColor, label = "pillStroke")
+    val turn by animateFloatAsState(if (expanded) 180f else 0f, if (MoneyTheme.reducedMotion) snap() else MoneyTheme.motion.snappy, label = "pillChevron")
     val shape = MoneyTheme.shapes.full
     Row(
         modifier = modifier
             .pressScale(interactionSource, pressedScale = 0.95f)
+            .easeSize()
             .height(height)
             .clip(shape)
             .background(bg)
@@ -100,7 +114,7 @@ fun Pill(
         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
     ) {
         Text(text, style = MoneyTheme.type.labelRegular, color = fg, maxLines = 1)
-        if (trailingIcon != null) Icon(trailingIcon, null, tint = fg, modifier = Modifier.size(10.dp))
+        if (trailingIcon != null) Icon(trailingIcon, null, tint = fg, modifier = Modifier.size(10.dp).rotate(turn))
     }
 }
 

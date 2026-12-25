@@ -5,7 +5,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -154,5 +156,29 @@ class AccountsEditorScreenTest {
         compose.onNodeWithText("Add").performClick()
         compose.waitForIdle()
         assertTrue(runBlocking { db.ledgerDao().getAllAccounts() }.any { it.type == AccountType.Income && it.name == "Income:Tips" })
+    }
+
+    @Test fun `adding a card comes back to the liabilities it was opened from`() {
+        runBlocking { fill() }
+        compose.setContent { MoneyMattersTheme { Surface(color = MoneyTheme.colors.canvas) { SettingsScreen(model, onClose = {}) } } }
+        compose.onNodeWithText("Accounts & categories").performClick()
+        compose.onNodeWithText("Liabilities").performClick()
+        compose.onNodeWithText("+ Card or loan").performClick()
+        compose.onNodeWithText("Save account").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText("HDFC Regalia").assertIsDisplayed()
+        // Left for good, it opens on Assets again.
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText("Accounts & categories").performClick()
+        compose.onNodeWithText("HDFC Bank").assertIsDisplayed()
+    }
+
+    @Test fun `making a category essential moves it to the essentials`() {
+        show()
+        compose.onNodeWithText("Categories").performClick()
+        compose.onNodeWithText("Dining").performClick()
+        compose.onNode(isToggleable()).performClick()
+        compose.onAllNodes(hasText("Dining"))[0].assertIsDisplayed()
+        assertTrue("Dining" in model.profileForm.essentialCategories)
     }
 }

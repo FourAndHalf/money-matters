@@ -23,10 +23,12 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
@@ -46,7 +48,7 @@ import com.moneymatters.app.ui.components.PillStyle
 import com.moneymatters.app.ui.components.Toggle
 import com.moneymatters.app.ui.theme.MoneyTheme
 
-private enum class SettingsSection { Profile, Security, Accounts, AddAccount, Ai }
+private enum class SettingsSection(val depth: Int = 1) { Profile, Security, Accounts, AddAccount(depth = 2), Ai }
 
 /** Settings (P21), opened from the gear on Home: preferences only. Close, backup and the audit log live on More. */
 @Composable
@@ -56,13 +58,20 @@ fun SettingsScreen(viewModel: SettingsViewModel, onClose: () -> Unit, modifier: 
     val motion = MoneyTheme.motion
     val reducedMotion = MoneyTheme.reducedMotion
 
+    // A page left for one deeper in keeps its place (the side and scroll of Accounts, say) until you leave it for good.
+    val pages = rememberSaveableStateHolder()
+    LaunchedEffect(section) {
+        SettingsSection.entries.filter { it != section && it.depth >= (section?.depth ?: 0) }.forEach { pages.removeState(it.name) }
+    }
     AnimatedContent(
         targetState = section,
         modifier = modifier.fillMaxSize(),
         transitionSpec = {
-            val pushing = targetState != null && initialState == null
-            val popping = targetState == null && initialState != null
-            val z = if (targetState != null) 1f else 0f
+            val to = targetState?.depth ?: 0
+            val from = initialState?.depth ?: 0
+            val pushing = to > from
+            val popping = to < from
+            val z = to.toFloat()
             if (reducedMotion) {
                 ContentTransform(
                     targetContentEnter = fadeIn(motion.reducedFade),
@@ -91,93 +100,95 @@ fun SettingsScreen(viewModel: SettingsViewModel, onClose: () -> Unit, modifier: 
         },
         label = "settingsSectionTransition",
     ) { currentSection ->
-        Box(Modifier.fillMaxSize().background(c.canvas)) {
-            if (currentSection != null) {
-                // Adding an account goes back to the list it was opened from; the rest go back to Settings.
-                fun back() {
-                    if (currentSection == SettingsSection.AddAccount) { viewModel.resetNewAccount(); section = SettingsSection.Accounts } else section = null
-                }
-                BackHandler(enabled = section == currentSection) { back() }
-                EntranceHost {
-                    when (currentSection) {
-                        SettingsSection.Profile -> ProfileSettingsScreen(viewModel, onBack = { section = null })
-                        SettingsSection.Security -> SecuritySettingsScreen(viewModel, onBack = { section = null })
-                        SettingsSection.Accounts -> AccountsEditorScreen(
-                            viewModel, onBack = { section = null },
-                            onAddAccount = { kind -> viewModel.resetNewAccount(); viewModel.newAccount = viewModel.newAccount.copy(kind = kind); section = SettingsSection.AddAccount },
-                        )
-                        SettingsSection.AddAccount -> AddAccountScreen(
-                            viewModel.newAccount, viewModel.newAccountError, viewModel.isSavingAccount,
-                            onChange = { viewModel.newAccount = it },
-                            onSave = { viewModel.saveNewAccount(onSaved = { section = SettingsSection.Accounts }) },
-                            onClose = { back() },
-                        )
-                        SettingsSection.Ai -> AiSettingsScreen(viewModel, onBack = { section = null })
+        pages.SaveableStateProvider(currentSection?.name ?: "settings") {
+            Box(Modifier.fillMaxSize().background(c.canvas)) {
+                if (currentSection != null) {
+                    // Adding an account goes back to the list it was opened from; the rest go back to Settings.
+                    fun back() {
+                        if (currentSection == SettingsSection.AddAccount) { viewModel.resetNewAccount(); section = SettingsSection.Accounts } else section = null
                     }
-                }
-            } else {
-                val margin = MoneyTheme.spacing.margin
-                val status = WindowInsets.statusBars.asPaddingValues()
-                Column(Modifier.fillMaxSize()) {
-                    Column(Modifier.padding(top = status.calculateTopPadding())) {
-                        DetailTopBar(title = "Settings", onBack = onClose)
+                    BackHandler(enabled = section == currentSection) { back() }
+                    EntranceHost {
+                        when (currentSection) {
+                            SettingsSection.Profile -> ProfileSettingsScreen(viewModel, onBack = { section = null })
+                            SettingsSection.Security -> SecuritySettingsScreen(viewModel, onBack = { section = null })
+                            SettingsSection.Accounts -> AccountsEditorScreen(
+                                viewModel, onBack = { section = null },
+                                onAddAccount = { kind -> viewModel.resetNewAccount(); viewModel.newAccount = viewModel.newAccount.copy(kind = kind); section = SettingsSection.AddAccount },
+                            )
+                            SettingsSection.AddAccount -> AddAccountScreen(
+                                viewModel.newAccount, viewModel.newAccountError, viewModel.isSavingAccount,
+                                onChange = { viewModel.newAccount = it },
+                                onSave = { viewModel.saveNewAccount(onSaved = { section = SettingsSection.Accounts }) },
+                                onClose = { back() },
+                            )
+                            SettingsSection.Ai -> AiSettingsScreen(viewModel, onBack = { section = null })
+                        }
                     }
-                    LazyColumn(
-                        contentPadding = PaddingValues(start = margin, top = MoneyTheme.spacing.sm, end = margin, bottom = 24.dp),
-                        verticalArrangement = Arrangement.spacedBy(MoneyTheme.spacing.gutter),
-                    ) {
-                        item("profile") {
-                            Module {
-                                SettingsRow("Profile", "Date of birth, month start day, tax regime") { section = SettingsSection.Profile }
-                                SettingsRow("Security", "Passcode, biometric, timeout", divider = false) { section = SettingsSection.Security }
-                            }
+                } else {
+                    val margin = MoneyTheme.spacing.margin
+                    val status = WindowInsets.statusBars.asPaddingValues()
+                    Column(Modifier.fillMaxSize()) {
+                        Column(Modifier.padding(top = status.calculateTopPadding())) {
+                            DetailTopBar(title = "Settings", onBack = onClose)
                         }
-                        item("accounts") {
-                            Module {
-                                SettingsRow("Accounts & categories", "Banks, cards, spending and income categories", divider = false) { section = SettingsSection.Accounts }
-                            }
-                        }
-                        item("display") {
-                            Module {
-                                ModuleHeader("Display")
-                                ToggleRow("Accountant mode", "Dr/Cr columns on transaction rows", viewModel.prefs.accountantMode) { viewModel.prefs.accountantMode = it }
-                                ToggleRow(
-                                    "Compact numbers",
-                                    "₹2.4L instead of ₹2,40,000",
-                                    viewModel.prefs.numberFormat == NumberFormat.Compact,
-                                    divider = false,
-                                ) { viewModel.prefs.numberFormat = if (it) NumberFormat.Compact else NumberFormat.Full }
-                            }
-                        }
-                        item("accountability") {
-                            Module {
-                                ModuleHeader("Accountability", subtitle = "Not active until the impact prompt ships (Phase 3)")
-                                ToggleRow("Decision-tag prompts", "Ask need/want and planned/unplanned on every entry", viewModel.prefs.decisionTagPrompts, divider = false) {
-                                    viewModel.prefs.decisionTagPrompts = it
+                        LazyColumn(
+                            contentPadding = PaddingValues(start = margin, top = MoneyTheme.spacing.sm, end = margin, bottom = 24.dp),
+                            verticalArrangement = Arrangement.spacedBy(MoneyTheme.spacing.gutter),
+                        ) {
+                            item("profile") {
+                                Module {
+                                    SettingsRow("Profile", "Date of birth, month start day, tax regime") { section = SettingsSection.Profile }
+                                    SettingsRow("Security", "Passcode, biometric, timeout", divider = false) { section = SettingsSection.Security }
                                 }
                             }
-                        }
-                        item("runway-prices") {
-                            Module {
-                                SettingsRow("Runway", "Stress drops and liquidity tiers — coming in Phase 3", clickable = false)
-                                SettingsRow("Prices", "Sources, URLs and the weekly schedule — coming in Phase 2", divider = false, clickable = false)
-                            }
-                        }
-                        item("ai") {
-                            Module {
-                                SettingsRow("AI", "On/off, API key, payload preview — not active until the weekly review ships (Phase 4)", divider = false) {
-                                    section = SettingsSection.Ai
+                            item("accounts") {
+                                Module {
+                                    SettingsRow("Accounts & categories", "Banks, cards, spending and income categories", divider = false) { section = SettingsSection.Accounts }
                                 }
                             }
-                        }
-                        item("notifications") {
-                            Module {
-                                ToggleRow(
-                                    "Notifications",
-                                    "Not active until bill, EMI and SIP reminders ship (Phase 2)",
-                                    viewModel.prefs.notificationsEnabled,
-                                    divider = false,
-                                ) { viewModel.prefs.notificationsEnabled = it }
+                            item("display") {
+                                Module {
+                                    ModuleHeader("Display")
+                                    ToggleRow("Accountant mode", "Dr/Cr columns on transaction rows", viewModel.prefs.accountantMode) { viewModel.prefs.accountantMode = it }
+                                    ToggleRow(
+                                        "Compact numbers",
+                                        "₹2.4L instead of ₹2,40,000",
+                                        viewModel.prefs.numberFormat == NumberFormat.Compact,
+                                        divider = false,
+                                    ) { viewModel.prefs.numberFormat = if (it) NumberFormat.Compact else NumberFormat.Full }
+                                }
+                            }
+                            item("accountability") {
+                                Module {
+                                    ModuleHeader("Accountability", subtitle = "Not active until the impact prompt ships (Phase 3)")
+                                    ToggleRow("Decision-tag prompts", "Ask need/want and planned/unplanned on every entry", viewModel.prefs.decisionTagPrompts, divider = false) {
+                                        viewModel.prefs.decisionTagPrompts = it
+                                    }
+                                }
+                            }
+                            item("runway-prices") {
+                                Module {
+                                    SettingsRow("Runway", "Stress drops and liquidity tiers — coming in Phase 3", clickable = false)
+                                    SettingsRow("Prices", "Sources, URLs and the weekly schedule — coming in Phase 2", divider = false, clickable = false)
+                                }
+                            }
+                            item("ai") {
+                                Module {
+                                    SettingsRow("AI", "On/off, API key, payload preview — not active until the weekly review ships (Phase 4)", divider = false) {
+                                        section = SettingsSection.Ai
+                                    }
+                                }
+                            }
+                            item("notifications") {
+                                Module {
+                                    ToggleRow(
+                                        "Notifications",
+                                        "Not active until bill, EMI and SIP reminders ship (Phase 2)",
+                                        viewModel.prefs.notificationsEnabled,
+                                        divider = false,
+                                    ) { viewModel.prefs.notificationsEnabled = it }
+                                }
                             }
                         }
                     }

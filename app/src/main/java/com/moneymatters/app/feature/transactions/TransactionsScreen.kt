@@ -1,14 +1,9 @@
 package com.moneymatters.app.feature.transactions
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
@@ -30,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -39,12 +35,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.moneymatters.app.core.money.formatInr
 import com.moneymatters.app.ui.components.ActivityCalendar
 import com.moneymatters.app.ui.components.CircleIconButton
+import com.moneymatters.app.ui.components.CollapsibleBody
 import com.moneymatters.app.ui.components.GlyphChip
 import com.moneymatters.app.ui.components.InnerPanel
 import com.moneymatters.app.ui.components.ListRow
@@ -62,7 +58,12 @@ import com.moneymatters.app.ui.components.StatusBadge
 import com.moneymatters.app.ui.components.TabHeader
 import com.moneymatters.app.ui.components.Tone
 import com.moneymatters.app.ui.components.TransactionRow
+import com.moneymatters.app.ui.components.UnfoldWith
 import com.moneymatters.app.ui.components.amountText
+import com.moneymatters.app.ui.components.popIn
+import com.moneymatters.app.ui.components.refreshOn
+import com.moneymatters.app.ui.components.rememberSettled
+import com.moneymatters.app.ui.components.rememberSlideAcross
 import com.moneymatters.app.ui.components.sharedContainer
 import com.moneymatters.app.ui.icons.MoneyIcons
 import com.moneymatters.app.ui.theme.MoneyMattersTheme
@@ -135,7 +136,7 @@ fun TransactionsScreen(
             )
         }
         item("search") {
-            Column(Modifier.padding(horizontal = margin), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.padding(horizontal = margin)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     SearchField(query, { query = it }, Modifier.weight(1f), placeholder = "Search")
                     CircleIconButton(
@@ -143,42 +144,37 @@ fun TransactionsScreen(
                         size = 52.dp, showDot = filters.count > 0,
                     )
                 }
-                val motion = MoneyTheme.motion
-                val reducedMotion = MoneyTheme.reducedMotion
-                AnimatedVisibility(
-                    visible = showFilters,
-                    enter = if (reducedMotion) fadeIn(motion.reducedFade) else expandVertically(motion.fluidIntSize) + fadeIn(motion.mediumFade),
-                    exit = if (reducedMotion) fadeOut(motion.reducedFade) else shrinkVertically(motion.fluidIntSize) + fadeOut(motion.fastFade),
-                    label = "filters",
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                CollapsibleBody(showFilters) {
+                    Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         StatusFilterRow(statusFilter) { statusFilter = it }
                         AccountFilterPill(state.accounts, accountFilter) { accountFilter = it }
                     }
                 }
                 // With the panel folded, what is on stays in sight and one tap from gone: a short list is never a mystery.
                 // "To categorize" has no control in the panel, so its chip always shows.
-                if (filters.count > 0 && (!showFilters || uncategorizedOnly)) {
-                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (uncategorizedOnly) ActiveFilter("To categorize") { uncategorizedOnly = false }
-                        if (!showFilters) statusFilter?.let { ActiveFilter(it.filterLabel()) { statusFilter = null } }
-                        if (!showFilters) accountFilter?.let { ActiveFilter(it) { accountFilter = null } }
+                val chips = buildList<Pair<String, () -> Unit>> {
+                    if (uncategorizedOnly) add("To categorize" to { uncategorizedOnly = false })
+                    if (!showFilters) statusFilter?.let { add(it.filterLabel() to { statusFilter = null }) }
+                    if (!showFilters) accountFilter?.let { add(it to { accountFilter = null }) }
+                }
+                UnfoldWith(chips.takeIf { it.isNotEmpty() }) { shown ->
+                    val settled = rememberSettled()
+                    Row(Modifier.fillMaxWidth().padding(top = 10.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        shown.forEach { (label, remove) -> key(label) { ActiveFilter(label, Modifier.popIn(settled), remove) } }
                         if (filters.count > 1) Pill("Clear all", clearFilters)
                     }
                 }
                 // The Dr/Cr view only exists while Accountant mode is on in Settings; off, the list is the everyday one.
                 if (accountantMode) SegmentedControl(
+                    modifier = Modifier.padding(top = 10.dp),
                     options = listOf(JournalMode.Everyday, JournalMode.Accountant),
                     selectedOption = mode,
                     onSelect = { mode = it },
                     label = { if (it == JournalMode.Everyday) "Everyday" else "Accountant" },
                 )
-            }
-        }
-        if (state.uncategorizedCount > 0 && filters.count == 0 && query.isBlank()) {
-            item("suspense") {
-                Column(Modifier.padding(horizontal = margin)) {
-                    SuspenseModule(state, onOpenTransaction, onShowAll = { uncategorizedOnly = true })
+                // Part of this item, so the list below moves with it as it folds.
+                UnfoldWith(state.takeIf { it.uncategorizedCount > 0 && filters.count == 0 && query.isBlank() }) {
+                    SuspenseModule(it, onOpenTransaction, onShowAll = { uncategorizedOnly = true }, Modifier.padding(top = MoneyTheme.spacing.gutter))
                 }
             }
         }
@@ -186,31 +182,16 @@ fun TransactionsScreen(
             item("empty") {
                 Text(
                     if (state.groups.isEmpty()) "No transactions yet. Tap + to add one." else "No transactions match.", style = MoneyTheme.type.bodyMd, color = MoneyTheme.colors.muted,
-                    modifier = Modifier.padding(horizontal = margin, vertical = 24.dp),
+                    modifier = Modifier.animateItem(placementSpec = null).padding(horizontal = margin, vertical = 24.dp),
                 )
             }
         }
         item("view-content") {
-            val motion = MoneyTheme.motion
-            val reducedMotion = MoneyTheme.reducedMotion
+            val slideAcross = rememberSlideAcross()
             AnimatedContent(
                 targetState = view,
-                transitionSpec = {
-                    if (reducedMotion) {
-                        fadeIn(motion.reducedFade) togetherWith fadeOut(motion.reducedFade)
-                    } else {
-                        val forward = targetState.ordinal > initialState.ordinal
-                        val enter = fadeIn(motion.mediumFade) + slideInHorizontally(motion.snappyIntOffset) { width ->
-                            val shift = (width * 0.12f).toInt()
-                            if (forward) shift else -shift
-                        }
-                        val exit = fadeOut(motion.fastFade) + slideOutHorizontally(motion.snappyIntOffset) { width ->
-                            val shift = (width * 0.12f).toInt()
-                            if (forward) -shift else shift
-                        }
-                        enter togetherWith exit
-                    }
-                },
+                modifier = Modifier.refreshOn(filters.copy(query = "")),
+                transitionSpec = { slideAcross(targetState.ordinal > initialState.ordinal) },
                 label = "txnViewTransition",
             ) { activeView ->
                 Column(
@@ -283,8 +264,8 @@ private const val INBOX_SHOWN = 3
 private fun TxnStatus.filterLabel() = if (this == TxnStatus.PriorPeriodAdjustment) "Prior-period" else name
 
 @Composable
-private fun ActiveFilter(label: String, onRemove: () -> Unit) {
-    Pill(label, onRemove, style = PillStyle.Primary, trailingIcon = MoneyIcons.Close, modifier = Modifier.semantics { contentDescription = "Remove filter: $label" })
+private fun ActiveFilter(label: String, modifier: Modifier = Modifier, onRemove: () -> Unit) {
+    Pill(label, onRemove, style = PillStyle.Primary, trailingIcon = MoneyIcons.Close, modifier = modifier.semantics { contentDescription = "Remove filter: $label" })
 }
 
 @Composable
@@ -325,10 +306,10 @@ private fun AccountFilterPill(accounts: List<String>, selected: String?, onSelec
 }
 
 @Composable
-private fun SuspenseModule(state: TransactionsState, onOpenTransaction: (String) -> Unit, onShowAll: () -> Unit) {
+private fun SuspenseModule(state: TransactionsState, onOpenTransaction: (String) -> Unit, onShowAll: () -> Unit, modifier: Modifier = Modifier) {
     val items = state.groups.flatMap { it.items }.filter { it.uncategorized }
     val shown = items.take(INBOX_SHOWN)
-    Module {
+    Module(modifier) {
         ModuleHeader("To categorize", subtitle = "${items.size} ${if (items.size == 1) "entry has" else "entries have"} no category yet", action = if (items.size > shown.size) ({ Pill("Show all", onShowAll) }) else null)
         shown.forEachIndexed { i, txn ->
             ListRow(

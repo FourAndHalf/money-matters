@@ -40,6 +40,7 @@ import com.moneymatters.app.ui.components.Module
 import com.moneymatters.app.ui.components.MoneyText
 import com.moneymatters.app.ui.components.Pill
 import com.moneymatters.app.ui.components.PillStyle
+import com.moneymatters.app.ui.components.UnfoldWith
 import com.moneymatters.app.ui.components.rememberMoneyHaptics
 import com.moneymatters.app.ui.components.shakeOn
 import com.moneymatters.app.ui.theme.MoneyTheme
@@ -138,12 +139,14 @@ fun EditEntryScreen(
                     )
                 }
             }
-            DetailsModule(
-                form.note, { onChange(form.copy(note = it)) }, form.tags, { onChange(form.copy(tags = it)) },
-                isExpense = form.kind == EntryKind.Expense || form.tags.decision != null || form.tags.plan != null,
-                whenEmpty = "Note and tags",
-            )
-            if (error != null) Text(error, style = MoneyTheme.type.bodyMd, color = c.negative)
+            Column {
+                DetailsModule(
+                    form.note, { onChange(form.copy(note = it)) }, form.tags, { onChange(form.copy(tags = it)) },
+                    isExpense = form.kind == EntryKind.Expense || form.tags.decision != null || form.tags.plan != null,
+                    whenEmpty = "Note and tags",
+                )
+                UnfoldWith(error) { Text(it, style = MoneyTheme.type.bodyMd, color = c.negative, modifier = Modifier.padding(top = MoneyTheme.spacing.gutter)) }
+            }
         }
         MissingHint(form.missing.takeIf { refusals > 0 })
         Row(

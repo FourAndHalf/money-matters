@@ -188,12 +188,12 @@ fun CollapsibleBody(expanded: Boolean, content: @Composable ColumnScope.() -> Un
     val enter = if (reducedMotion) {
         fadeIn(MoneyMotion.reducedFade)
     } else {
-        expandVertically(animationSpec = MoneyMotion.FluidIntSize) + fadeIn(MoneyMotion.mediumFade)
+        expandVertically(animationSpec = MoneyMotion.FluidIntSize, expandFrom = Alignment.Top) + fadeIn(MoneyMotion.mediumFade)
     }
     val exit = if (reducedMotion) {
         fadeOut(MoneyMotion.reducedFade)
     } else {
-        shrinkVertically(animationSpec = MoneyMotion.FluidIntSize) + fadeOut(MoneyMotion.fastFade)
+        shrinkVertically(animationSpec = MoneyMotion.FluidIntSize, shrinkTowards = Alignment.Top) + fadeOut(MoneyMotion.fastFade)
     }
     AnimatedVisibility(visible = expanded, enter = enter, exit = exit) {
         Column(content = content)
