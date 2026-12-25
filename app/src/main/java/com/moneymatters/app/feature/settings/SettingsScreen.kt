@@ -33,6 +33,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.moneymatters.app.core.profile.TaxRegime
 import com.moneymatters.app.core.security.LockTimeout
+import com.moneymatters.app.feature.accounts.AddAccountScreen
 import com.moneymatters.app.ui.components.DetailTopBar
 import com.moneymatters.app.ui.components.EntranceHost
 import com.moneymatters.app.ui.components.FormField
@@ -45,7 +46,7 @@ import com.moneymatters.app.ui.components.PillStyle
 import com.moneymatters.app.ui.components.Toggle
 import com.moneymatters.app.ui.theme.MoneyTheme
 
-private enum class SettingsSection { Profile, Security, Accounts, Ai }
+private enum class SettingsSection { Profile, Security, Accounts, AddAccount, Ai }
 
 /** Settings (P21), opened from the gear on Home: preferences only. Close, backup and the audit log live on More. */
 @Composable
@@ -92,12 +93,25 @@ fun SettingsScreen(viewModel: SettingsViewModel, onClose: () -> Unit, modifier: 
     ) { currentSection ->
         Box(Modifier.fillMaxSize().background(c.canvas)) {
             if (currentSection != null) {
-                BackHandler(enabled = section == currentSection) { section = null }
+                // Adding an account goes back to the list it was opened from; the rest go back to Settings.
+                fun back() {
+                    if (currentSection == SettingsSection.AddAccount) { viewModel.resetNewAccount(); section = SettingsSection.Accounts } else section = null
+                }
+                BackHandler(enabled = section == currentSection) { back() }
                 EntranceHost {
                     when (currentSection) {
                         SettingsSection.Profile -> ProfileSettingsScreen(viewModel, onBack = { section = null })
                         SettingsSection.Security -> SecuritySettingsScreen(viewModel, onBack = { section = null })
-                        SettingsSection.Accounts -> AccountsEditorScreen(viewModel, onBack = { section = null })
+                        SettingsSection.Accounts -> AccountsEditorScreen(
+                            viewModel, onBack = { section = null },
+                            onAddAccount = { kind -> viewModel.resetNewAccount(); viewModel.newAccount = viewModel.newAccount.copy(kind = kind); section = SettingsSection.AddAccount },
+                        )
+                        SettingsSection.AddAccount -> AddAccountScreen(
+                            viewModel.newAccount, viewModel.newAccountError, viewModel.isSavingAccount,
+                            onChange = { viewModel.newAccount = it },
+                            onSave = { viewModel.saveNewAccount(onSaved = { section = SettingsSection.Accounts }) },
+                            onClose = { back() },
+                        )
                         SettingsSection.Ai -> AiSettingsScreen(viewModel, onBack = { section = null })
                     }
                 }
@@ -120,7 +134,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onClose: () -> Unit, modifier: 
                         }
                         item("accounts") {
                             Module {
-                                SettingsRow("Accounts & categories", "Add, rename, archive, delete, mark essentials", divider = false) { section = SettingsSection.Accounts }
+                                SettingsRow("Accounts & categories", "Banks, cards, spending and income categories", divider = false) { section = SettingsSection.Accounts }
                             }
                         }
                         item("display") {

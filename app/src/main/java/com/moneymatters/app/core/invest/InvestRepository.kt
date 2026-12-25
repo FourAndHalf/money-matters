@@ -3,6 +3,7 @@ package com.moneymatters.app.core.invest
 import androidx.room.withTransaction
 import com.moneymatters.app.core.ledger.AccountKind
 import com.moneymatters.app.core.ledger.AccountType
+import com.moneymatters.app.core.ledger.CAPITAL_GAINS_ACCOUNT
 import com.moneymatters.app.core.ledger.IllegalLifecycleTransitionException
 import com.moneymatters.app.core.ledger.LedgerRepository
 import com.moneymatters.app.core.ledger.MoneyMattersDatabase
@@ -201,9 +202,8 @@ class InvestRepository(
 
     /**
      * Sells [units] first-in-first-out from lots bought on or before [date], paying [proceeds]
-     * (net of every charge) into [toAccountId]. The gain or loss is posted to a capital-gains account
-     * per term, split by each lot's own holding period, which comes from the tax rules for the holding's
-     * kind. Locked units (ELSS) can't be sold, and debt fund units bought after the cutoff are slab-taxed.
+     * (net of every charge) into [toAccountId]. The gain or loss goes to [CAPITAL_GAINS_ACCOUNT] as
+     * one line; the capital gains register splits it by term from the lots. Locked units (ELSS) can't be sold, and debt fund units bought after the cutoff are slab-taxed.
      */
     suspend fun sell(
         holdingId: String,
@@ -237,9 +237,11 @@ class InvestRepository(
                 PostingLine(toAccountId, debit = proceeds),
                 PostingLine(holding.accountId, credit = cost, units = units, unitPrice = price),
             )
-            for (bucket in buckets) {
-                val gainsAccount = ledger.createAccountIfAbsent(gainAccountName(holding, bucket.term), AccountType.Income)
-                postings += if (bucket.gain.value > 0) PostingLine(gainsAccount, credit = bucket.gain) else PostingLine(gainsAccount, debit = -bucket.gain)
+            // One leg for the whole sale. Splitting it above also proves there is a tax rule for the date, which the register relies on.
+            val gain = Paise(buckets.sumOf { it.gain.value })
+            if (gain.value != 0L) {
+                val gainsAccount = ledger.createAccountIfAbsent(CAPITAL_GAINS_ACCOUNT, AccountType.Income)
+                postings += if (gain.value > 0) PostingLine(gainsAccount, credit = gain) else PostingLine(gainsAccount, debit = -gain)
             }
             val id = ledger.postTransaction(date, payee, postings, memo = memo, tags = tags)
             dao.insertConsumptions(consumed.map { LotConsumptionEntity(lotId = it.lotId, saleTransactionId = id, units = it.units.micro, costPaise = it.cost.value) })
@@ -697,11 +699,6 @@ class InvestRepository(
     }
 
     private suspend fun requireHolding(id: String) = dao.getHolding(id) ?: throw NoSuchElementException("No holding with id $id")
-
-    private fun gainAccountName(holding: HoldingEntity, term: GainTerm): String = when (term) {
-        GainTerm.Slab -> "Income:Capital Gains:Slab"
-        else -> "Income:Capital Gains:${if (term == GainTerm.Short) "STCG" else "LTCG"}:${if (holding.isEquityOriented) "Equity" else "Other"}"
-    }
 
     /** ELSS units are locked for three years from each purchase or allotment. */
     private fun defaultLock(holding: HoldingEntity, date: LocalDate): LocalDate? =

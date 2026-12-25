@@ -183,13 +183,13 @@ class AnalyticsStateTest {
         assertEquals(500.rupees, sale.cost)
     }
 
-    @Test fun `register totals equal the gain accounts`() {
+    @Test fun `register totals equal the gains category`() {
         val infy = stock("INFY")
         buy(infy, LocalDate.of(2025, 1, 10), 10, 1_000)
         buy(infy, LocalDate.of(2026, 1, 10), 10, 1_500)
         sell(infy, LocalDate.of(2026, 5, 1), 15, 2_700)
         val year = state().gainsByYear.single()
-        val gains = runBlocking { ledger.accountBalance(ledger.accountIdByName("Income:Capital Gains:LTCG:Equity")!!) } + runBlocking { ledger.accountBalance(ledger.accountIdByName("Income:Capital Gains:STCG:Equity")!!) }
+        val gains = runBlocking { ledger.accountBalance(ledger.accountIdByName("Income:Capital Gains")!!) }
         assertEquals(-year.total.value, gains.value)
         // 10 units at 100 plus 5 at 150 cost 1,750, so 2,700 of proceeds is a 950 gain.
         assertEquals(950.rupees, year.total)

@@ -84,6 +84,8 @@ data class PostingEntity(
     /** Set on the holding's leg of a buy or sell: shares/fund units in micro-units, and the price in 1/10,000 rupee. Detail only; money is the debit/credit. */
     val units: Long? = null,
     val unitPrice: Long? = null,
+    /** The category this leg was booked under before the capital gains categories were merged; null for every other leg. A month's close hash is over this one. */
+    val bookedAccountId: String? = null,
 )
 
 /** Every ledger mutation, append-only (plan.html → "audit log" is non-negotiable, never edited or deleted). */

@@ -110,6 +110,14 @@ class LedgerRepository(
         dao.updateAccount(account.copy(inNetWorth = inNetWorth))
     }
 
+    /** Says that an asset saved without a kind is really a bank account or cash, so it can be paid from. A kind already set stays. */
+    suspend fun setKind(id: String, kind: AccountKind) {
+        val account = dao.getAccount(id) ?: throw NoSuchElementException("No account with id $id")
+        require(kind == AccountKind.Bank || kind == AccountKind.Cash) { "Only a bank account or cash can be set this way" }
+        require(account.type == AccountType.Asset && account.kind == null) { "${account.name} already has a kind" }
+        dao.updateAccount(account.copy(kind = kind))
+    }
+
     /** Pins an account to Home's account section, or takes it off again. */
     suspend fun setPinned(id: String, pinned: Boolean) {
         val account = dao.getAccount(id) ?: throw NoSuchElementException("No account with id $id")

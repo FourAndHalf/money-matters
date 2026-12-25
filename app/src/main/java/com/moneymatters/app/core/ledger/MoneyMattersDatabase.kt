@@ -9,6 +9,8 @@ import com.moneymatters.app.core.market.SavedScreenEntity
 import com.moneymatters.app.core.market.WatchlistEntity
 import androidx.room.DeleteColumn
 import androidx.room.migration.AutoMigrationSpec
+import androidx.sqlite.db.SupportSQLiteDatabase
+import java.util.UUID
 import androidx.room.Database
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverter
@@ -90,6 +92,29 @@ class LedgerConverters {
 @DeleteColumn(tableName = "corporate_actions", columnName = "ratioDen")
 class CorporateActionsV4 : AutoMigrationSpec
 
+/** The separate capital gains categories (STCG/LTCG, Equity/Other, Slab) become the one [CAPITAL_GAINS_ACCOUNT], and their entries move to it. */
+class MergeCapitalGainsV18 : AutoMigrationSpec {
+    override fun onPostMigrate(db: SupportSQLiteDatabase) {
+        val old = "SELECT id FROM accounts WHERE name LIKE '$CAPITAL_GAINS_ACCOUNT:%'"
+        val merged = "(SELECT id FROM accounts WHERE name = '$CAPITAL_GAINS_ACCOUNT' LIMIT 1)"
+        db.execSQL(
+            "INSERT INTO accounts (id, name, type, isArchived, inNetWorth, isPinned) SELECT ?, '$CAPITAL_GAINS_ACCOUNT', 'Income', 0, 1, 0 " +
+                "WHERE EXISTS ($old) AND $merged IS NULL",
+            arrayOf(UUID.randomUUID().toString()),
+        )
+        db.execSQL(
+            "INSERT INTO audit_log (whenMillis, transactionId, action, summary, `before`, `after`) " +
+                "SELECT ?, p.transactionId, 'Edited', 'Category merged', group_concat(DISTINCT a.name), '$CAPITAL_GAINS_ACCOUNT' " +
+                "FROM postings p JOIN accounts a ON a.id = p.accountId WHERE a.id IN ($old) GROUP BY p.transactionId",
+            arrayOf(System.currentTimeMillis()),
+        )
+        db.execSQL("UPDATE postings SET bookedAccountId = accountId, accountId = $merged WHERE accountId IN ($old)")
+        db.execSQL("UPDATE recurring_rules SET fromAccountId = $merged WHERE fromAccountId IN ($old)")
+        db.execSQL("UPDATE recurring_rules SET toAccountId = $merged WHERE toAccountId IN ($old)")
+        db.execSQL("DELETE FROM accounts WHERE id IN ($old)")
+    }
+}
+
 @Database(
     entities = [
         AccountEntity::class, TransactionEntity::class, PostingEntity::class, AuditLogEntity::class,
@@ -98,7 +123,7 @@ class CorporateActionsV4 : AutoMigrationSpec
         ClosedPeriodEntity::class, CreditCardEntity::class, RecurringRuleEntity::class, BudgetEntity::class, LoanEntity::class, LoanPaymentEntity::class,
         MarketBarEntity::class, WatchlistEntity::class, AlertRuleEntity::class, AlertEventEntity::class, SavedScreenEntity::class,
     ],
-    version = 17,
+    version = 18,
     autoMigrations = [
         // v2: account kind; decision, plan and payment-method tags on transactions. All nullable.
         AutoMigration(from = 1, to = 2),
@@ -132,6 +157,8 @@ class CorporateActionsV4 : AutoMigrationSpec
         AutoMigration(from = 15, to = 16),
         // v17: daily market prices, watchlist, alert rules and events, saved screens. New tables only.
         AutoMigration(from = 16, to = 17),
+        // v18: one capital gains category; a moved leg remembers the one it was booked under.
+        AutoMigration(from = 17, to = 18, spec = MergeCapitalGainsV18::class),
     ],
 )
 @TypeConverters(LedgerConverters::class)

@@ -5,6 +5,7 @@ import com.moneymatters.app.core.money.impliedPrice
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.moneymatters.app.core.ledger.AccountType
+import com.moneymatters.app.core.ledger.CAPITAL_GAINS_ACCOUNT
 import com.moneymatters.app.core.ledger.IllegalLifecycleTransitionException
 import com.moneymatters.app.core.ledger.LedgerRepository
 import com.moneymatters.app.core.ledger.MoneyMattersDatabase
@@ -57,6 +58,10 @@ class InvestRepositoryTest {
         invest.sell(holding, date, Units.whole(units), UnitPrice.rupees(proceeds.value / 100 / units), proceeds, bank, "Sell INFY")
     }
 
+    /** How the register splits the one sale of [holdingId] by term, which is what tax is worked out from. */
+    private suspend fun terms(holdingId: String) =
+        capitalGainsRegister(ledger.snapshot().first(), invest.snapshot().first(), rules).single { it.holdingId == holdingId }.buckets
+
     @Test fun `a buy posts a balanced entry, carries units on the holding leg and opens a lot`() = runBlocking {
         val id = buy(LocalDate.of(2025, 1, 10), 10, 1_000.rupees)
         assertEquals(1_000.rupees, ledger.accountBalance(stockAccount))
@@ -66,7 +71,7 @@ class InvestRepositoryTest {
         assertEquals(Units.whole(10), invest.unitsHeld(holding))
     }
 
-    @Test fun `a sale takes the oldest lots, posts cost and gain per term, and stays balanced`() = runBlocking {
+    @Test fun `a sale takes the oldest lots, posts the cost and one gain, and stays balanced`() = runBlocking {
         buy(LocalDate.of(2025, 1, 10), 10, 1_000.rupees)
         buy(LocalDate.of(2025, 6, 1), 10, 1_200.rupees)
         val id = sell(LocalDate.of(2026, 3, 1), 15, 2_400.rupees)
@@ -76,16 +81,17 @@ class InvestRepositoryTest {
         assertEquals(Units.whole(5), invest.unitsHeld(holding))
         val snapshot = ledger.snapshot().first()
         val byName = snapshot.accounts.associateBy { it.name }
-        assertEquals(Paise(-600_00), ledger.accountBalance(byName.getValue("Income:Capital Gains:LTCG:Equity").id))
-        assertEquals(Paise(-200_00), ledger.accountBalance(byName.getValue("Income:Capital Gains:STCG:Equity").id))
+        assertEquals(Paise(-800_00), ledger.accountBalance(byName.getValue("Income:Capital Gains").id))
         val legs = snapshot.postings.filter { it.transactionId == id }
         assertEquals(legs.sumOf { it.debitPaise ?: 0 }, legs.sumOf { it.creditPaise ?: 0 })
+        assertEquals(3, legs.size)
+        assertEquals(listOf(GainBucket(GainTerm.Short, 200.rupees), GainBucket(GainTerm.Long, 600.rupees)), terms(holding))
     }
 
     @Test fun `a loss debits the gains account`() = runBlocking {
         buy(LocalDate.of(2025, 1, 10), 10, 1_000.rupees)
         sell(LocalDate.of(2025, 3, 1), 10, 700.rupees)
-        val account = ledger.accountIdByName("Income:Capital Gains:STCG:Equity")!!
+        val account = ledger.accountIdByName("Income:Capital Gains")!!
         assertEquals(Paise(30_000), ledger.accountBalance(account))
         assertEquals(Paise.Zero, ledger.accountBalance(stockAccount))
     }
@@ -231,7 +237,7 @@ class InvestRepositoryTest {
         sell(LocalDate.of(2026, 3, 1), 25, 900.rupees) // half the 50 units: cost 500, proceeds 900
         assertEquals(Units.whole(25), invest.unitsHeld(holding))
         assertEquals(500.rupees, ledger.accountBalance(stockAccount))
-        assertEquals(Paise(-40_000), ledger.accountBalance(ledger.accountIdByName("Income:Capital Gains:LTCG:Equity")!!))
+        assertEquals(Paise(-40_000), ledger.accountBalance(ledger.accountIdByName("Income:Capital Gains")!!))
     }
 
     @Test fun `a trade dated before a recorded split is refused`() {
@@ -356,17 +362,15 @@ class InvestRepositoryTest {
         val (fundId, _) = fund("HDFC Short Term Debt", FundClass.Debt)
         fundBuy(fundId, LocalDate.of(2023, 6, 1), 10, 1_000.rupees)
         fundSell(fundId, LocalDate.of(2026, 10, 1), 10, 1_400.rupees)
-        val slab = ledger.accountIdByName("Income:Capital Gains:Slab")!!
-        assertEquals((-400).rupees, ledger.accountBalance(slab))
-        assertNull(ledger.accountIdByName("Income:Capital Gains:LTCG:Other"))
+        assertEquals(listOf(GainBucket(GainTerm.Slab, 400.rupees)), terms(fundId))
+        assertEquals((-400).rupees, ledger.accountBalance(ledger.accountIdByName(CAPITAL_GAINS_ACCOUNT)!!))
     }
 
     @Test fun `debt fund units bought before the cutoff keep the 24 month long-term rule`() = runBlocking {
         val (fundId, _) = fund("HDFC Short Term Debt", FundClass.Debt)
         fundBuy(fundId, LocalDate.of(2022, 6, 1), 10, 1_000.rupees)
         fundSell(fundId, LocalDate.of(2026, 10, 1), 10, 1_400.rupees)
-        assertEquals((-400).rupees, ledger.accountBalance(ledger.accountIdByName("Income:Capital Gains:LTCG:Other")!!))
-        assertNull(ledger.accountIdByName("Income:Capital Gains:Slab"))
+        assertEquals(listOf(GainBucket(GainTerm.Long, 400.rupees)), terms(fundId))
     }
 
     @Test fun `an equity fund uses the 12 month rule and a non-equity hybrid the 24 month rule`() = runBlocking {
@@ -376,8 +380,9 @@ class InvestRepositoryTest {
         fundBuy(hybridFund, LocalDate.of(2025, 1, 1), 10, 1_000.rupees)
         fundSell(equityFund, LocalDate.of(2026, 10, 1), 10, 1_300.rupees) // 21 months: long-term for equity
         fundSell(hybridFund, LocalDate.of(2026, 10, 1), 10, 1_300.rupees) // 21 months: still short-term for other
-        assertEquals((-300).rupees, ledger.accountBalance(ledger.accountIdByName("Income:Capital Gains:LTCG:Equity")!!))
-        assertEquals((-300).rupees, ledger.accountBalance(ledger.accountIdByName("Income:Capital Gains:STCG:Other")!!))
+        assertEquals(listOf(GainBucket(GainTerm.Long, 300.rupees)), terms(equityFund))
+        assertEquals(listOf(GainBucket(GainTerm.Short, 300.rupees)), terms(hybridFund))
+        assertEquals((-600).rupees, ledger.accountBalance(ledger.accountIdByName(CAPITAL_GAINS_ACCOUNT)!!))
     }
 
     @Test fun `finding a fund by name reuses it instead of creating a second one`() = runBlocking {

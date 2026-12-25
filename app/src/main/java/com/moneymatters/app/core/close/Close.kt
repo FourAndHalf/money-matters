@@ -7,7 +7,9 @@ import com.moneymatters.app.core.invest.STALE_DAYS
 import com.moneymatters.app.core.invest.depositValuation
 import com.moneymatters.app.core.ledger.AccountType
 import com.moneymatters.app.core.ledger.ClosedPeriodEntity
+import com.moneymatters.app.core.ledger.CAPITAL_GAINS_ACCOUNT
 import com.moneymatters.app.core.ledger.LedgerSnapshot
+import com.moneymatters.app.core.ledger.PostingEntity
 import com.moneymatters.app.core.ledger.SUSPENSE_ACCOUNT
 import com.moneymatters.app.core.loan.LoanEntity
 import com.moneymatters.app.core.loan.LoanPaymentEntity
@@ -218,11 +220,14 @@ const val GENESIS_HASH = "000000000000000000000000000000000000000000000000000000
 /** Everything in the period's booked entries in a fixed order, with Reconciled and Locked treated alike so the text is the same before and after locking. */
 internal fun canonicalText(ledger: LedgerSnapshot, period: Period): String {
     val postingsByTxn = ledger.postings.groupBy { it.transactionId }
+    // Merging the capital gains categories moved legs without changing the entry, so a leg there still counts under the one it was closed with.
+    val gains = ledger.accounts.firstOrNull { it.name == CAPITAL_GAINS_ACCOUNT }?.id
+    fun closedUnder(p: PostingEntity) = p.bookedAccountId?.takeIf { p.accountId == gains } ?: p.accountId
     return ledger.transactions
         .filter { (it.status == TransactionStatus.Reconciled || it.status == TransactionStatus.Locked) && LocalDate.parse(it.date) in period }
         .sortedWith(compareBy({ it.date }, { it.id }))
         .joinToString("\n") { t ->
-            val legs = postingsByTxn[t.id].orEmpty().sortedBy { it.id }.joinToString(",") { "${it.accountId}:${it.debitPaise ?: 0}:${it.creditPaise ?: 0}:${it.units ?: 0}:${it.unitPrice ?: 0}" }
+            val legs = postingsByTxn[t.id].orEmpty().sortedBy { it.id }.joinToString(",") { "${closedUnder(it)}:${it.debitPaise ?: 0}:${it.creditPaise ?: 0}:${it.units ?: 0}:${it.unitPrice ?: 0}" }
             "${t.id}|${t.date}|${t.payee}|${t.memo.orEmpty()}|${t.decision}|${t.plan}|${t.paymentMethod}|$legs"
         }
 }

@@ -56,4 +56,17 @@ class BooksNetWorthTest {
         assertEquals(listOf("1st", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st", "22nd", "23rd", "28th"), listOf(1, 2, 3, 4, 11, 12, 13, 21, 22, 23, 28).map(::ordinal))
         db.close()
     }
+
+    @Test fun `an asset of no particular kind is not shown as a bank account`() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), MoneyMattersDatabase::class.java).allowMainThreadQueries().build()
+        val repo = LedgerRepository(db)
+        val gold = repo.createAccount("Gold", AccountType.Asset)
+        val equity = repo.createAccount("Equity:Opening", AccountType.Equity)
+        repo.postTransaction(LocalDate.of(2026, 10, 2), "Opening", listOf(PostingLine(gold, debit = 25_000.rupees), PostingLine(equity, credit = 25_000.rupees)))
+        val books = buildBooks(repo.snapshot().first(), LocalDate.of(2026, 10, 20), zone = ZoneOffset.UTC)
+        assertEquals(listOf(OTHER_ASSETS), books.accounts.groups.map { it.title })
+        assertEquals("Other asset · 1 entry", books.accounts.groups.single().items.single().subtitle)
+        assertEquals(25_000.rupees, books.accounts.netWorth)
+        db.close()
+    }
 }

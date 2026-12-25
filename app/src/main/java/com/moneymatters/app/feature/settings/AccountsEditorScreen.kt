@@ -1,250 +1,301 @@
 package com.moneymatters.app.feature.settings
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.moneymatters.app.core.ledger.AccountEntity
 import com.moneymatters.app.core.ledger.AccountGoal
+import com.moneymatters.app.core.ledger.AccountKind
 import com.moneymatters.app.core.ledger.AccountType
 import com.moneymatters.app.core.ledger.LiquidityTier
 import com.moneymatters.app.core.ledger.effectiveTier
 import com.moneymatters.app.core.ledger.label
 import com.moneymatters.app.core.ledger.moneyMap
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import com.moneymatters.app.core.money.formatInr
-import com.moneymatters.app.ui.components.KeyValueRow
 import com.moneymatters.app.feature.books.displayName
+import com.moneymatters.app.ui.components.CollapsibleBody
+import com.moneymatters.app.ui.components.CollapsibleModuleHeader
 import com.moneymatters.app.ui.components.ConfirmDialog
 import com.moneymatters.app.ui.components.DetailTopBar
 import com.moneymatters.app.ui.components.FormField
+import com.moneymatters.app.ui.components.KeyValueRow
 import com.moneymatters.app.ui.components.ListRow
 import com.moneymatters.app.ui.components.Module
 import com.moneymatters.app.ui.components.ModuleHeader
 import com.moneymatters.app.ui.components.Pill
 import com.moneymatters.app.ui.components.PillStyle
 import com.moneymatters.app.ui.components.RowDivider
+import com.moneymatters.app.ui.components.SegmentedControl
 import com.moneymatters.app.ui.components.Toggle
+import com.moneymatters.app.ui.icons.MoneyIcons
 import com.moneymatters.app.ui.theme.MoneyTheme
 
-/** Account/category tree editor and essential flags (plan.html → P21). */
+/**
+ * Accounts and categories (plan.html → P21), in two views because they answer different questions, each with two sides. A side is grouped by
+ * [editorGroups]; a row opens in place to show everything that can be done to it.
+ */
 @Composable
-fun AccountsEditorScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
+fun AccountsEditorScreen(viewModel: SettingsViewModel, onBack: () -> Unit, onAddAccount: (AccountKind) -> Unit) {
     val snapshot by viewModel.snapshot.collectAsState()
-    val accounts = snapshot?.accounts.orEmpty().sortedBy { it.name.lowercase() }
     val essentials = viewModel.profileForm.essentialCategories
-
-    var showAdd by rememberSaveable { mutableStateOf(false) }
-    var newName by rememberSaveable { mutableStateOf("") }
-    var newType by rememberSaveable { mutableStateOf(AccountType.Expense) }
-    var addError by rememberSaveable { mutableStateOf<String?>(null) }
-    var editingId by rememberSaveable { mutableStateOf<String?>(null) }
+    var view by rememberSaveable { mutableStateOf(EditorView.Accounts) }
+    // Each view remembers the side it was left on.
+    var accountSide by rememberSaveable { mutableStateOf(EditorSide.Assets) }
+    var categorySide by rememberSaveable { mutableStateOf(EditorSide.Expenses) }
+    val side = if (view == EditorView.Accounts) accountSide else categorySide
+    var adding by rememberSaveable(side) { mutableStateOf(false) }
+    var openId by rememberSaveable { mutableStateOf<String?>(null) }
+    // Folded sections someone has opened.
+    var unfolded by rememberSaveable { mutableStateOf(emptyList<String>()) }
     var deleting by remember { mutableStateOf<AccountEntity?>(null) }
     var deleteError by remember { mutableStateOf<String?>(null) }
+    val groups = remember(snapshot, essentials, side) { editorGroups(snapshot?.accounts.orEmpty(), essentials, side) }
 
     val margin = MoneyTheme.spacing.margin
     val status = WindowInsets.statusBars.asPaddingValues()
     deleting?.let { account ->
         ConfirmDialog(
             title = "Delete ${account.displayName()}?",
-            text = "For an account added by mistake. Its opening balance entry goes with it, and this can't be undone.",
+            text = "For ${if (account.editorSide.view == EditorView.Accounts) "an account" else "a category"} added by mistake. Its opening balance entry goes with it, and this can't be undone.",
             confirmLabel = "Delete",
             onConfirm = { viewModel.deleteAccount(account.id) { deleteError = it } },
             onDismiss = { deleting = null },
         )
     }
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().imePadding()) {
         Column(Modifier.padding(top = status.calculateTopPadding())) {
             DetailTopBar(title = "Accounts & categories", onBack = onBack)
+            SegmentedControl(
+                EditorView.entries, view, { view = it; openId = null; deleteError = null }, { it.name },
+                modifier = Modifier.padding(horizontal = margin, vertical = MoneyTheme.spacing.sm),
+            )
+            SegmentedControl(
+                EditorSide.entries.filter { it.view == view }, side,
+                { if (view == EditorView.Accounts) accountSide = it else categorySide = it; openId = null; deleteError = null }, { it.name },
+                modifier = Modifier.padding(start = margin, end = margin, bottom = MoneyTheme.spacing.sm),
+            )
         }
         LazyColumn(
             contentPadding = PaddingValues(start = margin, top = MoneyTheme.spacing.sm, end = margin, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(MoneyTheme.spacing.gutter),
         ) {
-            item("add-toggle") {
-                Pill(if (showAdd) "Cancel" else "+ Add account or category", onClick = { showAdd = !showAdd })
+            item("add-$side") {
+                Column {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (side == EditorSide.Assets) Pill("+ Bank or cash", { onAddAccount(AccountKind.Bank) })
+                        if (side == EditorSide.Liabilities) Pill("+ Card or loan", { onAddAccount(AccountKind.CreditCard) })
+                        else Pill(if (adding) "Cancel" else if (side == EditorSide.Assets) "+ Other asset" else "+ Add category", { adding = !adding })
+                    }
+                    CollapsibleBody(adding) {
+                        AddForm(side, viewModel, onAdded = { adding = false }, modifier = Modifier.padding(top = MoneyTheme.spacing.gutter))
+                    }
+                }
             }
-            if (showAdd) {
-                item("add-form") {
-                    Module {
-                        FormField("Name", newName, onValueChange = { newName = it; addError = null }, placeholder = "e.g. Groceries", error = addError)
-                        Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            AccountType.entries.forEach { type ->
-                                Pill(type.name, onClick = { newType = type }, style = if (newType == type) PillStyle.Primary else PillStyle.Secondary)
+            items(groups, key = { "$side-${it.title}" }) { group ->
+                val open = !group.folded || group.title in unfolded
+                Module(Modifier.animateItem()) {
+                    if (group.folded) {
+                        CollapsibleModuleHeader(
+                            group.title, expanded = open, subtitle = "${group.accounts.size}",
+                            onToggle = { unfolded = if (open) unfolded - group.title else unfolded + group.title },
+                        )
+                    } else {
+                        ModuleHeader(group.title, subtitle = group.hint)
+                    }
+                    CollapsibleBody(open) {
+                        group.accounts.forEachIndexed { i, account ->
+                            key(account.id) {
+                                AccountRow(
+                                    account, group.title,
+                                    isEssential = account.displayName() in essentials,
+                                    viewModel = viewModel,
+                                    divider = i < group.accounts.lastIndex,
+                                    isOpen = openId == account.id,
+                                    error = deleteError.takeIf { openId == account.id },
+                                    onToggle = { deleteError = null; openId = if (openId == account.id) null else account.id },
+                                    onDelete = { deleteError = null; deleting = account },
+                                )
                             }
                         }
-                        Pill(
-                            "Add",
-                            onClick = {
-                                val trimmed = newName.trim()
-                                if (trimmed.isEmpty()) {
-                                    addError = "Give it a name"
-                                } else {
-                                    val name = if (newType == AccountType.Expense) "Expenses:$trimmed" else trimmed
-                                    viewModel.addAccount(name, newType)
-                                    newName = ""
-                                    showAdd = false
-                                }
-                            },
-                            style = PillStyle.Primary,
-                            modifier = Modifier.padding(top = 12.dp),
-                        )
                     }
                 }
             }
-            deleteError?.let { message ->
-                item("delete-error") { Text(message, style = MoneyTheme.type.bodySm, color = MoneyTheme.colors.negative) }
-            }
-            snapshot?.let { snap ->
+            if (side == EditorSide.Assets) snapshot?.let { snap ->
                 item("sits") { MoneySitsModule(moneyMap(snap)) }
-            }
-            item("list") {
-                Module {
-                    ModuleHeader("Every account and category")
-                    accounts.forEachIndexed { i, account ->
-                        AccountRow(
-                            account,
-                            isEssential = account.displayName() in essentials,
-                            viewModel = viewModel,
-                            divider = i < accounts.lastIndex,
-                            isEditing = editingId == account.id,
-                            onEdit = { editingId = if (it) account.id else null },
-                            onDelete = { deleteError = null; deleting = account },
-                        )
-                    }
-                }
             }
         }
     }
 }
 
+/** A category, or an asset that isn't a bank, cash, card or loan (those need more than a name: see AddAccountScreen). */
+@Composable
+private fun AddForm(side: EditorSide, viewModel: SettingsViewModel, onAdded: () -> Unit, modifier: Modifier = Modifier) {
+    var name by rememberSaveable { mutableStateOf("") }
+    var error by rememberSaveable { mutableStateOf<String?>(null) }
+    val isCategory = side.view == EditorView.Categories
+    val isIncome = side == EditorSide.Income
+    fun add() {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) { error = "Give it a name"; return }
+        val (fullName, type) = when {
+            !isCategory -> trimmed to AccountType.Asset
+            isIncome -> "Income:$trimmed" to AccountType.Income
+            else -> "Expenses:$trimmed" to AccountType.Expense
+        }
+        viewModel.addAccount(fullName, type) { problem -> if (problem == null) { name = ""; onAdded() } else error = problem }
+    }
+    Module(modifier) {
+        FormField(
+            "Name", name, onValueChange = { name = it; error = null }, error = error, onDone = ::add, testTag = "new-name",
+            placeholder = if (!isCategory) "e.g. Gold" else if (isIncome) "e.g. Freelance" else "e.g. Groceries",
+        )
+        if (!isCategory) Text(
+            "Something you own that isn't a bank account, like gold or EPF. Add deposits, stocks and funds on the Invest tab.",
+            style = MoneyTheme.type.bodySm, color = MoneyTheme.colors.muted, modifier = Modifier.padding(top = 8.dp),
+        )
+        Pill("Add", ::add, style = PillStyle.Primary, modifier = Modifier.padding(top = 12.dp))
+    }
+}
+
+/** One account or category. Closed it is just its name; open it shows everything that can be changed. */
 @Composable
 private fun AccountRow(
     account: AccountEntity,
+    group: String,
     isEssential: Boolean,
     viewModel: SettingsViewModel,
     divider: Boolean,
-    isEditing: Boolean,
-    onEdit: (Boolean) -> Unit,
+    isOpen: Boolean,
+    error: String?,
+    onToggle: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    if (isEditing) {
-        if (account.type == AccountType.Asset) AssetEditor(account, viewModel, divider, onClose = { onEdit(false) })
-        else CategoryEditor(account, viewModel, divider, onClose = { onEdit(false) })
-        return
-    }
+    val name = account.displayName()
+    val rotation by animateFloatAsState(if (isOpen) 180f else 0f, if (MoneyTheme.reducedMotion) snap() else MoneyTheme.motion.snappy, label = "rowChevron")
     Column {
         ListRow(
-            title = account.displayName(),
-            subtitle = account.type.name +
-                (if (isEssential) " · essential" else "") +
-                (if (account.isArchived) " · archived" else "") +
-                (if (!account.inNetWorth) " · not in net worth" else "") +
-                (effectiveTier(account)?.let { " · ${it.label()}" } ?: "") +
-                (account.goal?.let { " · ${it.label()}" } ?: ""),
+            title = name,
+            subtitle = account.editorNote(group),
             divider = false,
-            trailing = {
-                if (account.type == AccountType.Expense) {
-                    Toggle(isEssential, onCheckedChange = { viewModel.toggleEssential(account.displayName()) })
+            modifier = Modifier.clickable(role = Role.Button, onClickLabel = if (isOpen) "Close $name" else "Edit $name", onClick = onToggle),
+            trailing = { Icon(MoneyIcons.ChevronDown, null, tint = MoneyTheme.colors.muted, modifier = Modifier.size(16.dp).rotate(rotation)) },
+        )
+        CollapsibleBody(isOpen) {
+            Column(Modifier.padding(bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                val isKept = account.keptFor() != null
+                if (!account.isArchived) {
+                    if (account.type == AccountType.Expense && !isKept) {
+                        SwitchRow("Essential", isEssential) { viewModel.toggleEssential(name) }
+                        RenameField(account, viewModel)
+                    }
+                    if (account.type == AccountType.Asset) AssetOptions(account, viewModel, isKept)
                 }
-                if (account.type == AccountType.Asset) {
-                    // e.g. EPF: tracked, but kept out of net worth, the wealth goal and runway.
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Pill(
-                        if (account.inNetWorth) "In net worth" else "Excluded",
-                        onClick = { viewModel.setInNetWorth(account.id, !account.inNetWorth) },
-                        style = if (account.inNetWorth) PillStyle.Secondary else PillStyle.Primary,
-                        height = 28.dp,
+                        if (account.isArchived) "Unarchive" else "Archive",
+                        onClick = { if (account.isArchived) viewModel.unarchiveAccount(account.id) else viewModel.archiveAccount(account.id) },
                     )
+                    if (account.type != AccountType.Equity) Pill("Delete", onClick = onDelete, style = PillStyle.Destructive)
                 }
-            },
-        )
-        Row(
-            Modifier.padding(bottom = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (account.type == AccountType.Expense) {
-                Pill("Edit", onClick = { onEdit(true) }, height = 28.dp)
+                if (error != null) Text(error, style = MoneyTheme.type.bodySm, color = MoneyTheme.colors.negative)
             }
-            if (account.type == AccountType.Asset) {
-                Pill("Liquidity & goal", onClick = { onEdit(true) }, height = 28.dp)
-            }
-            Pill(
-                if (account.isArchived) "Unarchive" else "Archive",
-                onClick = { if (account.isArchived) viewModel.unarchiveAccount(account.id) else viewModel.archiveAccount(account.id) },
-                height = 28.dp,
-            )
-            if (account.type != AccountType.Equity) Pill("Delete", onClick = onDelete, style = PillStyle.Destructive, height = 28.dp)
         }
         if (divider) RowDivider()
     }
 }
 
-/** Renames a category in place; the essential flag and past entries stay with it. */
 @Composable
-private fun CategoryEditor(account: AccountEntity, viewModel: SettingsViewModel, divider: Boolean, onClose: () -> Unit) {
-    var name by rememberSaveable(account.id) { mutableStateOf(account.displayName()) }
+private fun SwitchRow(label: String, checked: Boolean, onChange: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
+        horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, style = MoneyTheme.type.bodyMd, color = MoneyTheme.colors.ink)
+        Toggle(checked, onCheckedChange = { onChange() })
+    }
+}
+
+/** Renames a category in place; the essential flag and past entries stay with it. Save shows once there is something to save. */
+@Composable
+private fun RenameField(account: AccountEntity, viewModel: SettingsViewModel) {
+    var name by rememberSaveable(account.id, account.name) { mutableStateOf(account.displayName()) }
     var error by remember { mutableStateOf<String?>(null) }
+    fun save() = viewModel.renameCategory(account, name) { error = it }
     Column {
-        FormField("Category name", name, onValueChange = { name = it; error = null }, modifier = Modifier.padding(top = 10.dp), error = error)
-        Row(Modifier.padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Pill(
-                "Save",
-                onClick = { viewModel.renameCategory(account, name) { problem -> if (problem == null) onClose() else error = problem } },
-                style = PillStyle.Primary,
-                height = 28.dp,
-            )
-            Pill("Cancel", onClick = onClose, height = 28.dp)
+        FormField("Name", name, onValueChange = { name = it; error = null }, error = error, onDone = ::save, testTag = "rename-field")
+        CollapsibleBody(name.trim() != account.displayName()) {
+            Pill("Save name", ::save, style = PillStyle.Primary, modifier = Modifier.padding(top = 10.dp))
         }
-        if (divider) RowDivider()
     }
 }
 
-/** Chooses how liquid an asset is and which goal its balance counts towards. */
+/** What kind of asset it is (when nobody said), whether it counts, how liquid it is and which goal it counts towards. */
 @Composable
-private fun AssetEditor(account: AccountEntity, viewModel: SettingsViewModel, divider: Boolean, onClose: () -> Unit) {
-    Column(Modifier.padding(top = 10.dp)) {
-        Text(account.displayName(), style = MoneyTheme.type.bodyLg, color = MoneyTheme.colors.ink)
-        Text("Liquidity", style = MoneyTheme.type.labelUppercase, color = MoneyTheme.colors.muted, modifier = Modifier.padding(top = 10.dp))
-        Row(Modifier.padding(top = 6.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Pill("Automatic", { viewModel.setLiquidityTier(account.id, null) }, style = if (account.liquidityTier == null) PillStyle.Primary else PillStyle.Secondary, height = 28.dp)
-            LiquidityTier.entries.forEach { t ->
-                Pill(t.label(), { viewModel.setLiquidityTier(account.id, t) }, style = if (account.liquidityTier == t) PillStyle.Primary else PillStyle.Secondary, height = 28.dp)
-            }
+private fun AssetOptions(account: AccountEntity, viewModel: SettingsViewModel, isKept: Boolean) {
+    if (account.kind == null && !isKept) {
+        Options("Do you pay from it?", "Then say what it is. It moves to Bank & cash, and Quick Add offers it.") {
+            Choice("It's a bank account", false) { viewModel.setKind(account.id, AccountKind.Bank) }
+            Choice("It's cash", false) { viewModel.setKind(account.id, AccountKind.Cash) }
         }
-        Text(
-            "Automatic is ${effectiveTier(account)?.label()} for this kind of account. Cash is spendable now, Deposits can be broken, Markets can be sold, Locked can't be reached soon (like EPF).",
-            style = MoneyTheme.type.bodySm, color = MoneyTheme.colors.muted, modifier = Modifier.padding(top = 6.dp),
-        )
-        Text("Counts towards", style = MoneyTheme.type.labelUppercase, color = MoneyTheme.colors.muted, modifier = Modifier.padding(top = 10.dp))
-        Row(Modifier.padding(top = 6.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Pill("No goal", { viewModel.setGoal(account.id, null) }, style = if (account.goal == null) PillStyle.Primary else PillStyle.Secondary, height = 28.dp)
-            AccountGoal.entries.forEach { g ->
-                Pill(g.label(), { viewModel.setGoal(account.id, g) }, style = if (account.goal == g) PillStyle.Primary else PillStyle.Secondary, height = 28.dp)
-            }
-        }
-        Pill("Done", onClose, style = PillStyle.Primary, height = 28.dp, modifier = Modifier.padding(vertical = 10.dp))
-        if (divider) RowDivider()
+    }
+    SwitchRow("Count in net worth", account.inNetWorth) { viewModel.setInNetWorth(account.id, !account.inNetWorth) }
+    Options(
+        "Liquidity",
+        "Automatic is ${effectiveTier(account.copy(liquidityTier = null))?.label()} for this kind of account. Cash is spendable now, Deposits can be broken, Markets can be sold, Locked can't be reached soon (like EPF).",
+    ) {
+        Choice("Automatic", account.liquidityTier == null) { viewModel.setLiquidityTier(account.id, null) }
+        LiquidityTier.entries.forEach { t -> Choice(t.label(), account.liquidityTier == t) { viewModel.setLiquidityTier(account.id, t) } }
+    }
+    Options("Counts towards") {
+        Choice("No goal", account.goal == null) { viewModel.setGoal(account.id, null) }
+        AccountGoal.entries.forEach { g -> Choice(g.label(), account.goal == g) { viewModel.setGoal(account.id, g) } }
     }
 }
+
+@Composable
+private fun Options(label: String, help: String? = null, choices: @Composable () -> Unit) {
+    Column {
+        Text(label, style = MoneyTheme.type.labelRegular, color = MoneyTheme.colors.muted)
+        FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { choices() }
+        if (help != null) Text(help, style = MoneyTheme.type.bodySm, color = MoneyTheme.colors.muted, modifier = Modifier.padding(top = 8.dp))
+    }
+}
+
+@Composable
+private fun Choice(label: String, selected: Boolean, onSelect: () -> Unit) =
+    Pill(label, onSelect, modifier = Modifier.semantics { this.selected = selected }, style = if (selected) PillStyle.Primary else PillStyle.Secondary)
 
 /** Your assets by how liquid they are and by goal, at book value. */
 @Composable

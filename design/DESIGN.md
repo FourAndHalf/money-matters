@@ -266,6 +266,7 @@ Every page is arranged by the same rules, so learning one teaches the rest.
 - **A figure is explained in one place.** Elsewhere it is a single row that leads there. Net worth is a card on Accounts and a row on Home.
 - **Act, then look, then look up.** After the hero comes whatever is waiting, then what you own or did, then analysis, then links to other pages.
 - **"Needs you" is the only place that asks for attention across the app.** Home lists what is waiting, late money first, and each row opens the exact place that settles it. With nothing waiting the module isn't there; there is no "all caught up" card.
+- **Group by what it means to you, not by ledger type.** The same thing sits in the same group everywhere, in the same order (`ACCOUNT_GROUP_ORDER`), and a row doesn't repeat what its group says. Accounts the app keeps for itself are folded, last, each saying what it is for.
 - **Fold what is optional, but say what is inside.** A folded section shows its total or status in its header ("₹3,00,000", "2 SIPs · 1 missed"). Filters fold behind one button, and those that are on show as removable chips.
 - **Don't offer what can't be finished.** A choice, a section or a page with nothing behind it is hidden until there is.
 - **A chevron means it opens a page** (`NavRow`). A row without one only informs or, in a list of entries or accounts, opens that item.

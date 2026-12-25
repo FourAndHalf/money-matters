@@ -180,8 +180,17 @@ class SettingsViewModel(
         }
     }
 
-    fun addAccount(name: String, type: AccountType, kind: AccountKind? = null) {
-        viewModelScope.launch { repo.createAccount(name, type, kind = kind) }
+    /** Adds a category or a kindless asset; [onDone] gets null on success or why it was refused. */
+    fun addAccount(name: String, type: AccountType, kind: AccountKind? = null, onDone: (String?) -> Unit = {}) {
+        viewModelScope.launch {
+            val taken = repo.accountIdByName(name) != null
+            if (!taken) repo.createAccount(name, type, kind = kind)
+            onDone(if (taken) "There is already one called ${name.substringAfter(':')}" else null)
+        }
+    }
+
+    fun setKind(id: String, kind: AccountKind) {
+        viewModelScope.launch { repo.setKind(id, kind) }
     }
 
     /**
