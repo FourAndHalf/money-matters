@@ -11,6 +11,9 @@ import com.moneymatters.app.feature.onboarding.NewAccountDraft
 import com.moneymatters.app.ui.theme.MoneyMattersTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.click
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -28,23 +31,23 @@ class AccountStackTest {
     private val card = AccountSummary("c", AccountKind.CreditCard, "HDFC Regalia", "", 25_000.rupees, isLiability = true, entryCount = 3, cardLimit = 1_00_000.rupees, statementDay = 22)
     private val cash = AccountSummary("w", AccountKind.Cash, "Wallet", "", 3_200.rupees, entryCount = 0)
 
-    @Test fun `the stack shows the front account and its panel, and the dots bring another forward`() {
+    @Test fun `tapping the front card opens its ledger, and a bank account needs no panel`() {
         var opened: String? = null
         compose.setContent { MoneyMattersTheme { AccountStack(listOf(bank, card, cash), onOpenAccount = { opened = it }) } }
-        compose.onNodeWithText("12 entries").assertIsDisplayed()
-        compose.onNodeWithText("Open ledger").performClick()
+        compose.onNodeWithText("Open ledger").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Account cards", substring = true).performTouchInput { click(center) }
         assertEquals("b", opened)
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/accounts_stack_bank.png")
     }
 
-    @Test fun `cards stack banks first, then cash, credit cards, deposits, investments and loans`() {
+    @Test fun `only banks, cash and credit cards get a card, in that order`() {
         fun acct(id: String, kind: AccountKind, name: String) = AccountSummary(id, kind, name, "", 1.rupees)
         val mixed = listOf(
             acct("loan", AccountKind.Loan, "Car loan"), acct("fd", AccountKind.FixedDeposit, "SBI FD"),
             acct("card", AccountKind.CreditCard, "Regalia"), acct("inv", AccountKind.Investment, "Index fund"),
             acct("cash", AccountKind.Cash, "Wallet"), acct("bank2", AccountKind.Bank, "SBI"), acct("bank1", AccountKind.Bank, "HDFC"),
         )
-        assertEquals(listOf("bank2", "bank1", "cash", "card", "fd", "inv", "loan"), mixed.inStackOrder().map { it.id }) // stable within a kind
+        assertEquals(listOf("bank2", "bank1", "cash", "card"), mixed.inStackOrder().map { it.id }) // stable within a kind
     }
 
     @Test fun `a card's panel shows utilisation, what is available and its statement day`() {

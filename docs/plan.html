@@ -182,7 +182,10 @@
         <tr><td>Lock</td><td>Locks on cold start and after the chosen time in the background (immediately / 1 min / 5 min, default 1 min; rotation doesn't count). Platform BiometricPrompt on Android 9+, passcode otherwise. Five free tries, then a 30s wait that doubles per miss up to 1 hour, persisted across restarts. Settings → Security can switch the lock off (the saved passcode is kept, so switching it back on needs no setup); off, the app opens straight to the books. Home-screen widgets: a net worth widget (4×1, or 4×2 with assets and liabilities) and an Add / Accounts pair (2×1 side by side, 2×2 stacked). The net worth widget reads an encrypted snapshot the app refreshes whenever it is open, and shows dots instead of figures while the app lock is on (it shows them when the lock is off); it has no controls of its own, and a tap opens the app, which locks as usual. The integrity hash chain lands separately.</td></tr>
         <tr><td>Drafts</td><td>Shown in lists and ledgers with a Draft badge, but never counted in a balance, running balance or month total until posted</td></tr>
         <tr><td>Visual design</td><td>"Paper &amp; Ink" (<code>design/DESIGN.md</code>): warm paper or near-black canvas, white or graphite modules on a hairline, Geist for words and JetBrains Mono for figures only. No accent colour: the ink anchor carries emphasis, and colour still means only gain, loss, warning or a milestone.</td></tr>
-        <tr><td>Home (Phase 1)</td><td>Simple Home from the ledger: net worth, month so far (from the month start day), drafts waiting, accounts, recent entries. The full dashboard replaces it in Phase 3.</td></tr>
+        <tr><td>Account cards</td><td>Only bank accounts, cash in hand and credit cards get a card, in Accounts and on Home. Deposits, investments and loans are rows in their groups; one that was pinned stays pinned in the data but no longer shows on Home.</td></tr>
+        <tr><td>Motion</td><td>Expressive, spring-based motion throughout (<code>design/DESIGN.md</code> → Motion): it can be interrupted, never blocks a tap, never shows an amount that isn't true, and falls back to instant changes or plain fades when the system's animations are off.</td></tr>
+        <tr><td>Home (Phase 1)</td><td>Simple Home from the ledger: the month so far (from the month start day) leads, with net worth as one row into Accounts; then "Needs you", the pinned cards and recent entries. The full dashboard replaces it in Phase 3.</td></tr>
+        <tr><td>Arrangement</td><td>Each tab answers one question, has one hero, and explains each figure in one place (<code>design/DESIGN.md</code> → Arrangement). Anything waiting shows in one list on Home and nowhere else asks for attention: overdue EMIs and missed SIPs, those due soon (EMIs from 5 days ahead), budgets that are over, uncategorized entries, drafts, prices to review, broken recurring rules, a month ready to close. Each row opens the place that settles it.</td></tr>
       </table></div>
     </section>
 
@@ -261,7 +264,7 @@ Dr  Assets:Tax:TDS Receivable       10,000
         <li><strong>Month closed:</strong> no create, edit or delete for anything dated in that month, enforced by SQLite triggers. No reopen.</li>
         <li><strong>Months close in order.</strong> A later month can't be closed before an earlier one.</li>
         <li><strong>Late discoveries</strong> are posted in the current open month as <em>prior-period adjustments</em> linked to the closed month.</li>
-        <li><strong>Tamper evidence:</strong> each closed month stores a hash of its entries chained to the previous month's hash, verified at app start.</li>
+        <li><strong>Tamper evidence:</strong> each closed month stores a hash of its entries chained to the previous month's hash, verified at app start. The one-time merge of the capital gains categories moved closed entries too; each moved leg keeps the category it was closed under, and the hash is checked against that.</li>
         <li><strong>Year end (31 Mar):</strong> closing entries move net income to <code>Equity:Retained Net Worth</code>.</li>
       </ul>
       <h3>Close checklist (all required)</h3>
@@ -340,7 +343,7 @@ Day 1   Dr  Assets:MF:PPFAS Flexi  (123.456 u @ ₹81.00)   10,000
       <h4>Sale (lots used FIFO)</h4>
       <pre><code>Dr  Assets:HDFC                                   15,000
     Cr  Assets:MF:PPFAS Flexi (cost of oldest lots)        11,200
-    Cr  Income:Capital Gains:LTCG:Equity                     3,800</code></pre>
+    Cr  Income:Capital Gains                                 3,800</code></pre>
       <h4>Month-end revaluation</h4>
       <pre><code>Dr  Assets:MF:PPFAS Flexi:Revaluation        4,500
     Cr  Equity:Unrealized Gains                    4,500</code></pre>
@@ -460,13 +463,13 @@ Day 1   Dr  Assets:MF:PPFAS Flexi  (123.456 u @ ₹81.00)   10,000
       <h2>Navigation</h2>
       <div class="table-wrap"><table>
         <tr><th>Bottom tab</th><th>Contains</th></tr>
-        <tr><td>Home</td><td>Dashboard</td></tr>
+        <tr><td>Home</td><td>The month so far, what needs you, pinned cards, recent entries</td></tr>
         <tr><td>Transactions</td><td>List, calendar, monthly views, search</td></tr>
-        <tr><td>Accounts</td><td>Account tree, cards, loans, reconciliation</td></tr>
-        <tr><td>Invest</td><td>Portfolio, holdings, prices</td></tr>
-        <tr><td>More</td><td>Budgets, goals, reports, close, insights, tax, recurring, settings</td></tr>
+        <tr><td>Accounts</td><td>Net worth, cards, account groups with totals, loans, reconciliation</td></tr>
+        <tr><td>Invest</td><td>Portfolio, holdings, deposits, SIPs, allocation; prices, gains and markets as pages</td></tr>
+        <tr><td>More</td><td>Plan ahead (budgets, recurring, loans, goals) · Look back (reports, close, audit log, insights, tax) · App and data (settings, backup)</td></tr>
       </table></div>
-      <p>A floating <strong>+</strong> button on every tab opens Quick Add.</p>
+      <p>A floating <strong>+</strong> button on every tab opens Quick Add. Back returns to Home before it leaves the app.</p>
     </section>
 
     <!-- ============================================================ -->
@@ -514,13 +517,15 @@ Day 1   Dr  Assets:MF:PPFAS Flexi  (123.456 u @ ₹81.00)   10,000
         <h3>Quick Add / transaction entry <span class="id">P04</span> <span class="tag p1">Phase 1</span></h3>
         <ul>
           <li>Types: expense, income, transfer, card payment, investment buy/sell, dividend</li>
-          <li>Amount field on the system keyboard, with + − × ÷ chaining and a live result</li>
-          <li>Payee memory: typing "Swiggy" fills in category, account, payment method and need/want</li>
+          <li>Opens ready to type: the amount is entered straight into the large figure, on the system keyboard, with + − × ÷ chaining</li>
+          <li>Paid from (or received into) starts as the account last used for that kind of entry; card payment and investment kinds wait until there is an account for them</li>
+          <li>Category and accounts are pills, most used first, with a search behind "More"; Today and Yesterday are one tap. A transfer or card payment needs no payee and names itself</li>
+          <li>Payee memory: picking "Swiggy" fills in category, account, payment method and need/want</li>
           <li>Fields: date (closed months blocked), account, category, payment method (UPI, card, net banking, cash), need/want/investment, planned/unplanned, note</li>
           <li>Templates for frequent entries</li>
           <li>Split / multi-posting editor (salary, EMI, split bills)</li>
           <li>Save as draft or post; live "✓ Balanced" check</li>
-          <li>Journal preview toggle (shown automatically the first few times for each new entry type)</li>
+          <li>Journal preview toggle once the entry has both sides (shown automatically the first few times for each new entry type)</li>
         </ul>
       </div>
 
@@ -537,9 +542,9 @@ Day 1   Dr  Assets:MF:PPFAS Flexi  (123.456 u @ ₹81.00)   10,000
         <h3>Transactions <span class="id">P06</span> <span class="tag p1">Phase 1–2</span></h3>
         <ul>
           <li>Views: daily list, calendar (daily totals), weekly, monthly, summary</li>
-          <li>Search and filters (account, category, payee, tag, status, amount, date)</li>
+          <li>Search, with filters behind one button (account, category, payee, tag, status, amount, date); active ones show as removable chips</li>
           <li>Status badges: draft / posted / reconciled / locked / prior-period adjustment</li>
-          <li>Suspense inbox: categorize uncategorized entries in bulk</li>
+          <li>To categorize: the first few entries without a category, with the rest one tap away; bulk categorizing comes later</li>
           <li>Accountant mode: Dr/Cr columns</li>
         </ul>
       </div>
@@ -550,6 +555,7 @@ Day 1   Dr  Assets:MF:PPFAS Flexi  (123.456 u @ ₹81.00)   10,000
           <li>All fields, decision tags and reason</li>
           <li>Journal view (postings, balanced badge)</li>
           <li>Audit history (every change with before and after values)</li>
+          <li>The edit form is Quick Add's, filled in: amount, name, category or accounts, date, note and tags. Editing is also where a draft is posted and an uncategorized entry gets its category. The accounts of a split, loan, deposit, holding or opening balance stay fixed there</li>
           <li>Actions depend on status: edit (draft/posted), reverse (reconciled), prior-period adjustment (closed month)</li>
         </ul>
       </div>
@@ -557,7 +563,7 @@ Day 1   Dr  Assets:MF:PPFAS Flexi  (123.456 u @ ₹81.00)   10,000
       <div class="page">
         <h3>Accounts <span class="id">P08</span> <span class="tag p1">Phase 1–2</span></h3>
         <ul>
-          <li>Account tree grouped by type, with balances and a net worth total</li>
+          <li>Account tree grouped by type, with balances and a net worth total. An asset that isn't a bank, cash, deposit or holding is under Other assets</li>
           <li>Credit cards: outstanding, statement date, due date, available limit, interest-risk flag</li>
           <li>Loans: outstanding principal, EMI schedule, interest paid</li>
           <li>Earmarks / sinking funds (emergency, Diwali, insurance…)</li>
@@ -695,7 +701,7 @@ Day 1   Dr  Assets:MF:PPFAS Flexi  (123.456 u @ ₹81.00)   10,000
         <ul>
           <li>Profile, month start day, tax regime</li>
           <li>Security: passcode, biometric, timeout</li>
-          <li>Category and account tree editor; essential flags</li>
+          <li>Accounts &amp; categories, in two views, each with a second toggle: Accounts into Assets and Liabilities, Categories into Expenses and Income. Accounts use the Accounts tab's groups and order; expenses split into Essentials and Everything else. What the app keeps for itself (opening balance, TDS to claim back, money in transit) and what is archived are folded at the end. A row opens in place to change it</li>
           <li>Display: accountant mode, number format</li>
           <li>Accountability: impact threshold (50%), decision-tag prompts, review day</li>
           <li>Runway: stress drops, liquidity tiers</li>

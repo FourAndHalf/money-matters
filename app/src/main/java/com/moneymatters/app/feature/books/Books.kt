@@ -9,9 +9,9 @@ import com.moneymatters.app.core.ledger.AccountKind
 import com.moneymatters.app.core.ledger.AccountType
 import com.moneymatters.app.core.ledger.AuditLogEntity
 import com.moneymatters.app.core.ledger.LedgerSnapshot
-import com.moneymatters.app.core.ledger.SUSPENSE_ACCOUNT
 import com.moneymatters.app.core.ledger.PaymentMethod
 import com.moneymatters.app.core.ledger.PostingEntity
+import com.moneymatters.app.core.ledger.SUSPENSE_ACCOUNT
 import com.moneymatters.app.core.ledger.TransactionEntity
 import com.moneymatters.app.core.ledger.TransactionStatus
 import com.moneymatters.app.core.money.Paise
@@ -23,6 +23,7 @@ import com.moneymatters.app.feature.accounts.AccountsState
 import com.moneymatters.app.feature.accounts.EntryStatus
 import com.moneymatters.app.feature.accounts.LedgerEntry
 import com.moneymatters.app.feature.accounts.LedgerSection
+import com.moneymatters.app.feature.accounts.hasCard
 import com.moneymatters.app.feature.dashboard.HomeState
 import com.moneymatters.app.feature.transactions.AuditEntry
 import com.moneymatters.app.feature.transactions.DayGroup
@@ -51,6 +52,23 @@ private val DayMonthYear = DateTimeFormatter.ofPattern("d MMM yyyy")
 private val Time = DateTimeFormatter.ofPattern("HH:mm")
 private const val ALL_TIME = "All time"
 const val NOT_IN_NET_WORTH = "Not in net worth"
+const val OTHER_ASSETS = "Other assets"
+
+/** The groups accounts are shown in, in order, on the Accounts tab and in Settings alike. */
+val ACCOUNT_GROUP_ORDER = listOf("Bank & cash", "Credit cards", "Fixed deposits", "Investments", OTHER_ASSETS, "Loans", NOT_IN_NET_WORTH)
+
+/** Which of [ACCOUNT_GROUP_ORDER] an asset or liability belongs to. An asset of no particular kind (gold, tax to claim back) isn't a bank. */
+fun AccountEntity.groupTitle(): String = when {
+    !inNetWorth -> NOT_IN_NET_WORTH
+    else -> when (kind) {
+        AccountKind.Bank, AccountKind.Cash -> "Bank & cash"
+        AccountKind.CreditCard -> "Credit cards"
+        AccountKind.FixedDeposit -> "Fixed deposits"
+        AccountKind.Investment -> "Investments"
+        AccountKind.Loan -> "Loans"
+        null -> if (type == AccountType.Liability) "Loans" else OTHER_ASSETS
+    }
+}
 
 /** The open period's first day: the latest [monthStartDay] on or before [today] (payday-to-payday months). */
 fun periodStart(today: LocalDate, monthStartDay: Int): LocalDate {
@@ -147,12 +165,12 @@ fun buildBooks(
     }
     fun summaryRow(a: AccountEntity): AccountSummary {
         val count = entryCounts[a.id] ?: 0
-        val kind = a.kind ?: if (a.type == AccountType.Liability) AccountKind.Loan else AccountKind.Bank
+        val kind = a.kind ?: if (a.type == AccountType.Liability) AccountKind.Loan else AccountKind.Investment
         return AccountSummary(
             id = a.id,
             kind = kind,
             name = a.name,
-            subtitle = "${kind.label()} · " + cardNote(a, balances[a.id] ?: 0) + (if (count == 0) "no entries yet" else "$count ${if (count == 1) "entry" else "entries"}") +
+            subtitle = "${if (a.kind == null && a.type == AccountType.Asset) "Other asset" else kind.label()} · " + cardNote(a, balances[a.id] ?: 0) + (if (count == 0) "no entries yet" else "$count ${if (count == 1) "entry" else "entries"}") +
                 if (a.id in marketByAccount) " · at market" else if ((unpostedByAccount[a.id]?.value ?: 0) > 0) " · with accrued interest" else "",
             balance = marketByAccount[a.id] ?: (Paise(balances[a.id] ?: 0) + (unpostedByAccount[a.id] ?: Paise.Zero)),
             isLiability = a.type == AccountType.Liability,
@@ -162,21 +180,10 @@ fun buildBooks(
             isPinned = a.isPinned,
         )
     }
-    val groupOrder = listOf(
-        "Bank & cash" to setOf(AccountKind.Bank, AccountKind.Cash),
-        "Credit cards" to setOf(AccountKind.CreditCard),
-        "Fixed deposits" to setOf(AccountKind.FixedDeposit),
-        "Investments" to setOf(AccountKind.Investment),
-        "Loans" to setOf(AccountKind.Loan),
-    )
     // Accounts flagged out of net worth (EPF) are still listed, in their own group, but never summed.
     val rows = realAccounts.filter { it.inNetWorth }.map(::summaryRow)
-    val excludedRows = realAccounts.filter { !it.inNetWorth }.map(::summaryRow)
-    val groups = groupOrder.mapNotNull { (title, kinds) ->
-        rows.filter { it.kind in kinds }.sortedBy { it.name.lowercase() }.takeIf { it.isNotEmpty() }?.let { AccountGroup(title, it) }
-    } + listOfNotNull(
-        excludedRows.sortedBy { it.name.lowercase() }.takeIf { it.isNotEmpty() }?.let { AccountGroup(NOT_IN_NET_WORTH, it) },
-    )
+    val byTitle = realAccounts.groupBy { it.groupTitle() }
+    val groups = ACCOUNT_GROUP_ORDER.mapNotNull { title -> byTitle[title]?.let { g -> AccountGroup(title, g.map(::summaryRow).sortedBy { it.name.lowercase() }) } }
     val assets = Paise(rows.filter { !it.isLiability }.sumOf { it.balance.value })
     val liabilities = Paise(rows.filter { it.isLiability }.sumOf { it.balance.value })
     val accountsState = AccountsState(
@@ -277,7 +284,7 @@ fun buildBooks(
         periodLabel = "Since ${dateLabel(start)}",
         income = Paise(income),
         spent = Paise(spent),
-        accounts = rows.filter { it.isPinned }.sortedBy { it.name.lowercase() },
+        accounts = rows.filter { it.isPinned && it.kind.hasCard }.sortedBy { it.name.lowercase() },
         recent = dayGroups.flatMap { it.items }.take(5),
         draftCount = snapshot.transactions.count { it.status == TransactionStatus.Draft },
     )

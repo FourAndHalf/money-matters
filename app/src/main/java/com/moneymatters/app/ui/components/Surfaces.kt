@@ -57,6 +57,7 @@ internal val ShadowInk = Color(0xFF151515)
 /**
  * A bento module: a rounded tile on the canvas with a hairline border and, in light theme, one wide faint shadow.
  * Dark modules use the hairline alone. Use one per dashboard section.
+ * Inside an [EntranceHost] it takes its turn in the page's opening stagger.
  * Pass [background] to swap the surface for a gradient (only the Leeway hero does this).
  */
 @Composable
@@ -70,6 +71,7 @@ fun Module(
     val colors = MoneyTheme.colors
     Column(
         modifier = modifier
+            .riseIn()
             .fillMaxWidth()
             .softShadow(shape)
             .clip(shape)
@@ -186,12 +188,12 @@ fun CollapsibleBody(expanded: Boolean, content: @Composable ColumnScope.() -> Un
     val enter = if (reducedMotion) {
         fadeIn(MoneyMotion.reducedFade)
     } else {
-        expandVertically(animationSpec = MoneyMotion.FluidIntSize) + fadeIn(MoneyMotion.mediumFade)
+        expandVertically(animationSpec = MoneyMotion.FluidIntSize, expandFrom = Alignment.Top) + fadeIn(MoneyMotion.mediumFade)
     }
     val exit = if (reducedMotion) {
         fadeOut(MoneyMotion.reducedFade)
     } else {
-        shrinkVertically(animationSpec = MoneyMotion.FluidIntSize) + fadeOut(MoneyMotion.fastFade)
+        shrinkVertically(animationSpec = MoneyMotion.FluidIntSize, shrinkTowards = Alignment.Top) + fadeOut(MoneyMotion.fastFade)
     }
     AnimatedVisibility(visible = expanded, enter = enter, exit = exit) {
         Column(content = content)

@@ -1,6 +1,8 @@
 package com.moneymatters.app.ui.theme
 
 import android.provider.Settings
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.TweenSpec
 import androidx.compose.animation.core.spring
@@ -18,8 +20,8 @@ import androidx.compose.ui.unit.IntSize
 /**
  * Apple-design spring and fade presets for Money Matters.
  *
- * Critically damped by default so transitions feel composed and physical without playful bounce;
- * [Momentum] introduces subtle overshoot only for velocity-driven gesture handoffs.
+ * Pages and panels are critically damped, so they feel composed; [Momentum] overshoots slightly on gesture handoffs,
+ * and [Bouncy] is kept for small elements that pop.
  */
 @Immutable
 data class MoneyMotion(
@@ -49,6 +51,16 @@ data class MoneyMotion(
         val Fluid: SpringSpec<Float> = spring(dampingRatio = 1.0f, stiffness = 380f)
         val Momentum: SpringSpec<Float> = spring(dampingRatio = 0.82f, stiffness = 360f)
         val Navigation: SpringSpec<Float> = spring(dampingRatio = 1.0f, stiffness = 420f)
+
+        /** Visible overshoot, for small things that pop: a pressed button letting go, a chosen icon, a toast. */
+        val Bouncy: SpringSpec<Float> = spring(dampingRatio = 0.58f, stiffness = 520f)
+
+        /** Quick off the mark, long settle: entrances, charts drawing in, rolling digits. */
+        val Decelerate: Easing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
+
+        // The two edges of a sliding thumb: the leading one arrives first, so the thumb stretches on the way.
+        val ThumbLeadDp: SpringSpec<Dp> = spring(dampingRatio = 0.78f, stiffness = 900f)
+        val ThumbTrailDp: SpringSpec<Dp> = spring(dampingRatio = 0.86f, stiffness = 340f)
 
         // Dp springs
         val SnappyDp: SpringSpec<Dp> = spring(dampingRatio = 0.92f, stiffness = 600f)

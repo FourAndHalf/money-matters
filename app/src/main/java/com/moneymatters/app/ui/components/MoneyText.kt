@@ -1,6 +1,5 @@
 package com.moneymatters.app.ui.components
 
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -14,6 +13,7 @@ import com.moneymatters.app.ui.theme.MoneyTheme
 
 /**
  * An amount in Indian format with the paise portion one tone lighter: `₹18,420`**`.00`**.
+ * Its digits roll when the amount changes ([RollingText]).
  * Use for hero and card metrics; plain lists can use [formatInr] directly.
  */
 @Composable
@@ -35,5 +35,5 @@ fun MoneyText(
             withStyle(SpanStyle(color = paiseColor)) { append(full.substring(dot)) }
         }
     }
-    Text(text, style = style, color = color, modifier = modifier, maxLines = 1)
+    RollingText(text, amount.value, style = style, color = color, modifier = modifier)
 }

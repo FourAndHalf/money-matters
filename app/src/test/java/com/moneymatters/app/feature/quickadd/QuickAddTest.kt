@@ -132,4 +132,39 @@ class QuickAddTest {
         assertEquals(listOf("Zomato"), payeeSuggestions(snapshot, query = "zom").map { it.payee })
         assertTrue(payeeSuggestions(snapshot, query = "nope").isEmpty())
     }
+
+    @Test fun `a kind is only offered once there is an account to finish it with`() {
+        val basics = listOf(bank, dining, salary)
+        assertEquals(listOf(EntryKind.Expense, EntryKind.Income, EntryKind.Transfer, EntryKind.Dividend), EntryKind.entries.filter { it.isUsable(basics) })
+        assertTrue(EntryKind.CardPayment.isUsable(basics + card))
+        assertTrue(EntryKind.InvestBuy.isUsable(basics + holding))
+    }
+
+    private val accounts = listOf(bank, card, dining, salary)
+
+    private fun moved(id: String, day: Int, to: String, from: String) = TransactionEntity(id, LocalDate.of(2026, 10, day).toString(), "P", status = TransactionStatus.Posted) to
+        listOf(PostingEntity(transactionId = id, accountId = to, debitPaise = 100), PostingEntity(transactionId = id, accountId = from, creditPaise = 100))
+
+    private fun ledger(vararg entries: Pair<TransactionEntity, List<PostingEntity>>) =
+        LedgerSnapshot(accounts = accounts, transactions = entries.map { it.first }, postings = entries.flatMap { it.second }, audit = emptyList())
+
+    @Test fun `spending starts from what was last spent from, and income lands where it last did`() {
+        val books = ledger(moved("a", 3, "dining", "bank"), moved("b", 9, "dining", "card"), moved("c", 1, "bank", "salary"))
+        assertEquals("card", withUsualAccount(QuickAddForm(kind = EntryKind.Expense, date = today), books, accounts).fromAccountId)
+        assertEquals("bank", withUsualAccount(QuickAddForm(kind = EntryKind.Income, date = today), books, accounts).toAccountId)
+    }
+
+    @Test fun `the usual account never replaces a choice, and nothing is guessed for a transfer or an empty ledger`() {
+        val books = ledger(moved("b", 9, "dining", "card"))
+        assertEquals("bank", withUsualAccount(QuickAddForm(kind = EntryKind.Expense, date = today, fromAccountId = "bank"), books, accounts).fromAccountId)
+        assertEquals(null, withUsualAccount(QuickAddForm(kind = EntryKind.Transfer, date = today), books, accounts).fromAccountId)
+        assertEquals(null, withUsualAccount(QuickAddForm(kind = EntryKind.Expense, date = today), ledger(), accounts).fromAccountId)
+    }
+
+    @Test fun `the accounts used most for a side come first, and only ones that side can use`() {
+        val books = ledger(moved("a", 3, "dining", "card"), moved("b", 9, "dining", "card"), moved("c", 1, "bank", "salary"))
+        assertEquals(listOf("card", "bank"), accountChoices(EntryKind.Expense, receiving = false, books, accounts).map { it.id })
+        assertEquals(listOf("dining"), accountChoices(EntryKind.Expense, receiving = true, books, accounts).map { it.id })
+        assertEquals(listOf("bank", "card"), accountChoices(EntryKind.Expense, receiving = false, null, accounts).map { it.id })
+    }
 }

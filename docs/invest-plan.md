@@ -44,7 +44,7 @@ New code lives in `core/invest` (pure, tested math) and `feature/invest` (state 
 
 **Stock buy.** Dr `Assets:Stocks:<Name>` (qty, price, cost incl. charges), Cr bank. Charges are capitalised into the lot's cost (plan.html). Creates a lot.
 
-**Stock/MF sale.** Dr bank (proceeds net of charges), Cr holding (cost of lots consumed FIFO), Cr/Dr `Income:Capital Gains:{STCG|LTCG}:{Equity|Other}` for the difference. A sale spanning lots of different ages posts one gain line per bucket.
+**Stock/MF sale.** Dr bank (proceeds net of charges), Cr holding (cost of lots consumed FIFO), Cr/Dr `Income:Capital Gains` for the difference, one line per sale. Short or long term, equity or not, and slab-taxed gains are worked out from the lots, never from the category.
 
 **MF lump sum and SIP** (via In Transit, as in plan.html):
 - Day 0: Dr `Assets:Investments:In Transit`, Cr bank. Shows in the In Transit list.

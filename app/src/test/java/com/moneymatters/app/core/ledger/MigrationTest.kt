@@ -4,8 +4,14 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.moneymatters.app.core.close.GENESIS_HASH
+import com.moneymatters.app.core.close.Period
+import com.moneymatters.app.core.close.chainHash
+import com.moneymatters.app.core.close.verifyChain
 import com.moneymatters.app.core.money.Paise
 import java.io.File
+import java.time.LocalDate
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -64,7 +70,7 @@ class MigrationTest {
             assertNull(t.decision)
             assertNull(t.paymentMethod)
             assertNull(db.ledgerDao().getAccount("bank")!!.kind)
-            assertEquals(17, db.openHelper.readableDatabase.version) // 1 → 2 → … → 12 in one open
+            assertEquals(18, db.openHelper.readableDatabase.version) // 1 → 2 → … → 12 in one open
         }
         db.close()
     }
@@ -85,7 +91,7 @@ class MigrationTest {
             assertEquals(true, db.ledgerDao().getAccount("bank")!!.inNetWorth)
             assertNull(db.ledgerDao().getPostingsForTransaction("t1").first().units)
             assertNull(db.investDao().holdingForAccount("bank"))
-            assertEquals(17, db.openHelper.readableDatabase.version)
+            assertEquals(18, db.openHelper.readableDatabase.version)
         }
         db.close()
     }
@@ -104,7 +110,7 @@ class MigrationTest {
             assertEquals(180_000L, action.amountPaise)
             assertNull(action.ratioMicro)
             assertNull(action.transactionId)
-            assertEquals(17, db.openHelper.readableDatabase.version)
+            assertEquals(18, db.openHelper.readableDatabase.version)
         }
         db.close()
     }
@@ -120,7 +126,7 @@ class MigrationTest {
         runBlocking {
             assertEquals("h1", db.investDao().holdingForAccount("a1")!!.id)
             assertEquals(0, db.investDao().getAllPending().size)
-            assertEquals(17, db.openHelper.readableDatabase.version)
+            assertEquals(18, db.openHelper.readableDatabase.version)
         }
         db.close()
     }
@@ -138,7 +144,7 @@ class MigrationTest {
             assertEquals(10_000_000L, fd.principalPaise)
             assertNull(fd.closedOn)
             assertNull(fd.openTransactionId)
-            assertEquals(17, db.openHelper.readableDatabase.version)
+            assertEquals(18, db.openHelper.readableDatabase.version)
         }
         db.close()
     }
@@ -156,7 +162,7 @@ class MigrationTest {
         runBlocking {
             assertEquals(1_000_000L, db.investDao().getSipPlan("s1")!!.amountPaise)
             assertEquals(0, db.investDao().getAllSipSkips().size)
-            assertEquals(17, db.openHelper.readableDatabase.version)
+            assertEquals(18, db.openHelper.readableDatabase.version)
         }
         db.close()
     }
@@ -173,7 +179,7 @@ class MigrationTest {
         runBlocking {
             assertEquals(11_680_000L, db.investDao().getAllPrices().single().price)
             assertEquals(0, db.investDao().getAllFetchLog().size)
-            assertEquals(17, db.openHelper.readableDatabase.version)
+            assertEquals(18, db.openHelper.readableDatabase.version)
         }
         db.close()
     }
@@ -189,7 +195,7 @@ class MigrationTest {
         runBlocking {
             assertEquals("Lunch", db.ledgerDao().getTransaction("t1")!!.payee)
             assertEquals(0, db.ledgerDao().getAllClosedPeriods().size)
-            assertEquals(17, db.openHelper.readableDatabase.version)
+            assertEquals(18, db.openHelper.readableDatabase.version)
         }
         db.close()
     }
@@ -204,7 +210,7 @@ class MigrationTest {
         runBlocking {
             assertEquals("HDFC Regalia", db.ledgerDao().getAccount("c1")!!.name)
             assertEquals(0, db.ledgerDao().getAllCreditCards().size)
-            assertEquals(17, db.openHelper.readableDatabase.version)
+            assertEquals(18, db.openHelper.readableDatabase.version)
         }
         db.close()
     }
@@ -222,7 +228,7 @@ class MigrationTest {
             assertEquals("INFY", holding.symbol)
             assertEquals(null, holding.couponBps)
             assertEquals(null, holding.maturityDate)
-            assertEquals(17, db.openHelper.readableDatabase.version)
+            assertEquals(18, db.openHelper.readableDatabase.version)
         }
         db.close()
     }
@@ -242,7 +248,7 @@ class MigrationTest {
             assertEquals(Paise(-2500000), LedgerRepository(db).accountBalance("bank"))
             assertEquals("Rent", db.ledgerDao().getTransaction("t1")!!.payee)
             assertEquals(0, db.recurringDao().activeRules().size)
-            assertEquals(17, db.openHelper.readableDatabase.version)
+            assertEquals(18, db.openHelper.readableDatabase.version)
         }
         db.close()
     }
@@ -260,7 +266,7 @@ class MigrationTest {
             assertEquals("Rent", db.recurringDao().get("r1")!!.name)
             assertEquals("Expenses:Rent", db.ledgerDao().getAccount("rent")!!.name)
             assertNull(db.budgetDao().forAccount("rent"))
-            assertEquals(17, db.openHelper.readableDatabase.version)
+            assertEquals(18, db.openHelper.readableDatabase.version)
         }
         db.close()
     }
@@ -278,7 +284,7 @@ class MigrationTest {
             assertEquals(1500000L, db.budgetDao().forAccount("food")!!.amountPaise)
             assertEquals("Home Loan", db.ledgerDao().getAccount("loan")!!.name)
             assertNull(db.loanDao().loan("loan"))
-            assertEquals(17, db.openHelper.readableDatabase.version)
+            assertEquals(18, db.openHelper.readableDatabase.version)
         }
         db.close()
     }
@@ -298,7 +304,73 @@ class MigrationTest {
             assertNull(bank.goal)
             assertEquals(true, bank.isPinned) // what was there is kept
             assertEquals(850, db.loanDao().loan("loan")!!.rateBps)
-            assertEquals(17, db.openHelper.readableDatabase.version)
+            assertEquals(18, db.openHelper.readableDatabase.version)
+        }
+        db.close()
+    }
+
+    private val gainsFixture = """
+        INSERT INTO accounts (id, name, type, isArchived, kind) VALUES ('bank', 'HDFC Bank', 'Asset', 0, 'Bank')
+        INSERT INTO accounts (id, name, type, isArchived, kind) VALUES ('fund', 'Index fund', 'Asset', 0, 'Investment')
+        INSERT INTO accounts (id, name, type, isArchived) VALUES ('eq', 'Income:Capital Gains:LTCG:Equity', 'Income', 0)
+        INSERT INTO accounts (id, name, type, isArchived) VALUES ('other', 'Income:Capital Gains:STCG:Other', 'Income', 0)
+        INSERT INTO accounts (id, name, type, isArchived) VALUES ('salary', 'Income:Salary', 'Income', 0)
+        INSERT INTO transactions (id, date, payee, status) VALUES ('s1', '2026-09-10', 'Sell', 'Locked')
+        INSERT INTO postings (id, transactionId, accountId, debitPaise) VALUES (1, 's1', 'bank', 1500)
+        INSERT INTO postings (id, transactionId, accountId, creditPaise) VALUES (2, 's1', 'fund', 1000)
+        INSERT INTO postings (id, transactionId, accountId, creditPaise) VALUES (3, 's1', 'eq', 300)
+        INSERT INTO postings (id, transactionId, accountId, creditPaise) VALUES (4, 's1', 'other', 200)
+        INSERT INTO transactions (id, date, payee, status) VALUES ('s2', '2026-10-10', 'Sell more', 'Posted')
+        INSERT INTO postings (id, transactionId, accountId, debitPaise) VALUES (5, 's2', 'bank', 90)
+        INSERT INTO postings (id, transactionId, accountId, debitPaise) VALUES (6, 's2', 'other', 10)
+        INSERT INTO postings (id, transactionId, accountId, creditPaise) VALUES (7, 's2', 'fund', 100)
+    """.trimIndent().lines()
+
+    @Test fun `v17 to v18 merges the capital gains categories, moves their entries and keeps closed months verified`() {
+        val september = Period(LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30))
+        // The text version 17 hashed when it closed September, written out so a change to the format can't hide a break.
+        val closedText = "s1|2026-09-10|Sell||null|null|null|bank:1500:0:0:0,fund:0:1000:0:0,eq:0:300:0:0,other:0:200:0:0"
+        val hash = chainHash(GENESIS_HASH, september, closedText, "")
+        createDatabase(17).apply {
+            gainsFixture.forEach(::execSQL)
+            execSQL("INSERT INTO recurring_rules (id, name, fromAccountId, toAccountId, amountPaise, frequency, startDate, autoPost, isActive) VALUES ('r', 'x', 'eq', 'bank', 1, 'Monthly', '2026-10-05', 0, 1)")
+            execSQL("INSERT INTO closed_periods (start, `end`, closedAtMillis, prevHash, hash, snapshot) VALUES ('2026-09-01', '2026-09-30', 1, '$GENESIS_HASH', '$hash', '')")
+            close()
+        }
+
+        val db = Room.databaseBuilder(context, MoneyMattersDatabase::class.java, DB).allowMainThreadQueries().build()
+        runBlocking {
+            val repo = LedgerRepository(db)
+            val ledger = repo.snapshot().first()
+            assertEquals(setOf("HDFC Bank", "Index fund", "Income:Salary", CAPITAL_GAINS_ACCOUNT), ledger.accounts.map { it.name }.toSet())
+            val gains = ledger.accounts.single { it.name == CAPITAL_GAINS_ACCOUNT }.id
+            assertEquals(Paise(-490), repo.accountBalance(gains)) // 300 + 200 - 10, nothing lost
+            assertEquals(Paise(1590), repo.accountBalance("bank"))
+            ledger.postings.groupBy { it.transactionId }.values.forEach { legs -> assertEquals(legs.sumOf { it.debitPaise ?: 0 }, legs.sumOf { it.creditPaise ?: 0 }) }
+            assertEquals(listOf(null, null, "eq", "other"), ledger.postings.filter { it.transactionId == "s1" }.sortedBy { it.id }.map { it.bookedAccountId })
+            assertEquals(TransactionStatus.Locked, ledger.transactions.single { it.id == "s1" }.status)
+            assertEquals(gains, db.recurringDao().get("r")!!.fromAccountId)
+            assertEquals(setOf("s1", "s2"), ledger.audit.filter { it.after == CAPITAL_GAINS_ACCOUNT }.map { it.transactionId }.toSet())
+
+            assertEquals(listOf(true), verifyChain(ledger.closedPeriods, ledger).map { it.ok })
+            // The note of where a leg came from vouches only for the merge: moved anywhere else, or changed, it still shows.
+            db.openHelper.writableDatabase.execSQL("UPDATE postings SET accountId = 'salary' WHERE id = 3")
+            repo.snapshot().first().let { assertEquals(listOf(false), verifyChain(it.closedPeriods, it).map { c -> c.ok }) }
+            db.openHelper.writableDatabase.execSQL("UPDATE postings SET accountId = '$gains', creditPaise = 301 WHERE id = 3")
+            repo.snapshot().first().let { assertEquals(listOf(false), verifyChain(it.closedPeriods, it).map { c -> c.ok }) }
+        }
+        db.close()
+    }
+
+    @Test fun `v17 to v18 adds no capital gains category where nothing was ever sold`() {
+        createDatabase(17).apply {
+            execSQL(gainsFixture.first())
+            close()
+        }
+        val db = Room.databaseBuilder(context, MoneyMattersDatabase::class.java, DB).allowMainThreadQueries().build()
+        runBlocking {
+            assertEquals(listOf("HDFC Bank"), db.ledgerDao().getAllAccounts().map { it.name })
+            assertEquals(emptyList<AuditLogEntity>(), LedgerRepository(db).snapshot().first().audit)
         }
         db.close()
     }

@@ -15,6 +15,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import com.moneymatters.app.ui.theme.MoneyMattersTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -31,7 +32,7 @@ class TransactionsScreenTest {
     @Test fun `shows every day group and the suspense inbox`() {
         compose.setContent { MoneyMattersTheme { TransactionsScreen(SampleTransactions.state, onOpenTransaction = {}) } }
         compose.onNodeWithText("Transactions").assertIsDisplayed()
-        compose.onNodeWithText("Suspense inbox").assertIsDisplayed()
+        compose.onNodeWithText("To categorize").assertIsDisplayed()
         compose.onNodeWithText("19 Oct").assertIsDisplayed()
         compose.onNodeWithText("1 Sep").assertIsDisplayed()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/transactions_light.png")
@@ -58,13 +59,40 @@ class TransactionsScreenTest {
 
     @Test fun `filtering to Locked status shows only locked transactions`() {
         compose.setContent { MoneyMattersTheme { TransactionsScreen(SampleTransactions.state, onOpenTransaction = {}) } }
+        compose.onNodeWithContentDescription("Filters").performClick()
         compose.onNodeWithTag("status-filter-Locked").performScrollTo().performClick()
         compose.onNodeWithText("Salary · Sep").assertIsDisplayed()
         compose.onAllNodesWithText("Swiggy").assertCountEquals(0)
     }
 
+    @Test fun `filters stay folded until asked for, and one that is on can be taken off without them`() {
+        compose.setContent { MoneyMattersTheme { TransactionsScreen(SampleTransactions.state, onOpenTransaction = {}) } }
+        compose.onNodeWithTag("status-filter-Locked").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Filters").performClick()
+        compose.onNodeWithTag("status-filter-Locked").performScrollTo().performClick()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/transactions_filtered.png")
+        compose.onNodeWithContentDescription("Filters, 1 on").performClick()
+        compose.onNodeWithTag("status-filter-Locked").assertDoesNotExist()
+        compose.onAllNodesWithText("Swiggy").assertCountEquals(0)
+        compose.onNodeWithContentDescription("Remove filter: Locked").performClick()
+        compose.onNodeWithText("Swiggy").assertIsDisplayed()
+    }
+
+    @Test fun `another page can open the list on just the drafts, or just what needs a category`() {
+        val request = androidx.compose.runtime.mutableStateOf<TxnRequest?>(TxnRequest(status = TxnStatus.Draft))
+        compose.setContent { MoneyMattersTheme { TransactionsScreen(SampleTransactions.state, onOpenTransaction = {}, request = request.value, onRequestHandled = { request.value = null }) } }
+        compose.onNodeWithContentDescription("Remove filter: Draft").assertIsDisplayed()
+        compose.onAllNodesWithText("Swiggy").assertCountEquals(0)
+        request.value = TxnRequest(uncategorized = true)
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Remove filter: Draft").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Remove filter: To categorize").assertIsDisplayed()
+        assertEquals(null, request.value)
+    }
+
     @Test fun `the last status filter is reachable by scrolling the row`() {
         compose.setContent { MoneyMattersTheme { TransactionsScreen(SampleTransactions.state, onOpenTransaction = {}) } }
+        compose.onNodeWithContentDescription("Filters").performClick()
         compose.onNodeWithTag("status-filter-Prior-period").performScrollTo().assertIsDisplayed()
     }
 
