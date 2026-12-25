@@ -271,6 +271,7 @@ Every page is arranged by the same rules, so learning one teaches the rest.
 - **A chevron means it opens a page** (`NavRow`). A row without one only informs or, in a list of entries or accounts, opens that item.
 
 - **Type into the figure, not beside it.** An amount is entered in the same big figure that shows it (`AmountField`); a form never repeats a value it is already showing. A sum shows its answer below only while it is being typed.
+- **Adding and changing are the same form.** An edit page asks the same questions in the same order as the page that made the thing, already answered. What can't change is shown and explained, never offered.
 - **Likely answers are pills, the rest is behind "More".** A choice with a few likely values shows them as pills, most used first, instead of a row that opens a list.
 
 ## Elevation & Depth

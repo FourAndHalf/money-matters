@@ -82,6 +82,7 @@ import com.moneymatters.app.feature.market.MarketViewModel
 import com.moneymatters.app.feature.market.rememberNotificationPermissionRequest
 import com.moneymatters.app.feature.quickadd.QuickAddPrefs
 import com.moneymatters.app.feature.quickadd.QuickAddScreen
+import com.moneymatters.app.feature.quickadd.postedMessage
 import com.moneymatters.app.feature.quickadd.QuickAddViewModel
 import com.moneymatters.app.feature.reconcile.ReconcileScreen
 import com.moneymatters.app.feature.reconcile.ReconcileViewModel
@@ -513,7 +514,7 @@ fun MoneyMattersApp(books: BooksState, quickAdd: QuickAddViewModel, quickAddPref
                             BackHandler(enabled = isActive) { quickAdd.cancelEdit() }
                             EditEntryScreen(
                                 form, quickAdd.editError, quickAdd.isSaving,
-                                onChange = { quickAdd.editForm = it }, onSave = { quickAdd.saveEdit(onSaved = { toast.show("Changes saved") }) }, onClose = quickAdd::cancelEdit,
+                                onChange = { quickAdd.editForm = it }, onSave = { post -> quickAdd.saveEdit(post) { toast.show(if (post) postedMessage(form.amount ?: form.total, form.payee) else "Changes saved") } }, onClose = quickAdd::cancelEdit,
                             )
                         }
                     }

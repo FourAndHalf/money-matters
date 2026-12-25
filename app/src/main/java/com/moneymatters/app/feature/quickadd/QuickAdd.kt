@@ -45,8 +45,11 @@ fun withAutomaticPayee(form: QuickAddForm, accountName: (String) -> String): Qui
     if (form.payee.isNotBlank() || !form.kind.namesItself || form.splits.isNotEmpty()) return form
     val to = form.toAccountId ?: return form
     val from = form.fromAccountId ?: return form
-    return form.copy(payee = if (form.kind == EntryKind.CardPayment) "${accountName(to)} payment" else "${accountName(from)} to ${accountName(to)}")
+    return form.copy(payee = automaticPayee(form.kind, from = accountName(from), to = accountName(to)))
 }
+
+/** What a [kind] that names itself is called. */
+fun automaticPayee(kind: EntryKind, from: String, to: String): String = if (kind == EntryKind.CardPayment) "$to payment" else "$from to $to"
 
 /** Which accounts the "to" (debited) side may pick from, archived accounts always excluded. */
 fun EntryKind.matchesTo(account: AccountEntity): Boolean = when (this) {
@@ -57,7 +60,7 @@ fun EntryKind.matchesTo(account: AccountEntity): Boolean = when (this) {
     EntryKind.InvestBuy -> account.type == AccountType.Asset && account.kind == AccountKind.Investment
 }
 
-private val PAYMENT_KINDS = setOf(AccountKind.Bank, AccountKind.Cash, AccountKind.CreditCard)
+internal val PAYMENT_KINDS = setOf(AccountKind.Bank, AccountKind.Cash, AccountKind.CreditCard)
 
 /** Which accounts the "from" (credited) side may pick from, archived accounts always excluded. */
 fun EntryKind.matchesFrom(account: AccountEntity): Boolean = when (this) {
@@ -149,9 +152,12 @@ fun withUsualAccount(form: QuickAddForm, snapshot: LedgerSnapshot, accounts: Lis
  * The accounts one side of a [kind] entry can use, most used first, so the likely answer is one tap away. Accounts used
  * equally keep the order they came in.
  */
-fun accountChoices(kind: EntryKind, receiving: Boolean, snapshot: LedgerSnapshot?, accounts: List<AccountEntity>): List<AccountEntity> {
+fun accountChoices(kind: EntryKind, receiving: Boolean, snapshot: LedgerSnapshot?, accounts: List<AccountEntity>): List<AccountEntity> =
+    accounts.filter { if (receiving) kind.matchesTo(it) else kind.matchesFrom(it) }.mostUsedFirst(receiving, snapshot)
+
+internal fun List<AccountEntity>.mostUsedFirst(receiving: Boolean, snapshot: LedgerSnapshot?): List<AccountEntity> {
     val uses = snapshot?.postings.orEmpty().filter { (it.debitPaise != null) == receiving }.groupingBy { it.accountId }.eachCount()
-    return accounts.filter { if (receiving) kind.matchesTo(it) else kind.matchesFrom(it) }.sortedByDescending { uses[it.id] ?: 0 }
+    return sortedByDescending { uses[it.id] ?: 0 }
 }
 
 /** The split editor's first lines: the entry as it stands, so only what differs needs typing. */
@@ -180,6 +186,9 @@ fun savedMessage(form: QuickAddForm, asDraft: Boolean): String {
     val total = postingsFor(form).fold(Paise.Zero) { sum, p -> sum + (p.debit ?: Paise.Zero) }
     return "${if (asDraft) "Draft saved" else "Posted"} ${total.formatInr(showPaise = total.value % 100 != 0L)} · ${form.payee.trim()}"
 }
+
+/** The same for a draft posted from its edit form. */
+fun postedMessage(amount: Paise, payee: String): String = "Posted ${amount.formatInr(showPaise = amount.value % 100 != 0L)} · ${payee.trim()}"
 
 /** Live "✓ Balanced" check: at least two legs, every debit-paise equal to every credit-paise, and non-zero. */
 fun isBalanced(postings: List<PostingLine>): Boolean {

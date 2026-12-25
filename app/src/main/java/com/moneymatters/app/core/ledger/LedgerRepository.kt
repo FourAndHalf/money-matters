@@ -266,7 +266,7 @@ class LedgerRepository(
         return id
     }
 
-    /** Replaces a Draft or Posted transaction's fields and postings. Anything further along is immutable. */
+    /** Replaces a Draft or Posted transaction's fields and postings. Anything further along is immutable. [post] also posts a Draft, in the same write. */
     suspend fun edit(
         transactionId: String,
         date: LocalDate,
@@ -274,6 +274,7 @@ class LedgerRepository(
         postings: List<PostingLine>,
         memo: String? = null,
         tags: TransactionTags = TransactionTags(),
+        post: Boolean = false,
     ) {
         val existing = requireTransaction(transactionId)
         if (existing.status != TransactionStatus.Draft && existing.status != TransactionStatus.Posted) {
@@ -289,6 +290,7 @@ class LedgerRepository(
             val oldPostings = dao.getPostingsForTransaction(transactionId)
             val updated = existing.copy(
                 date = date.toString(), payee = payee, memo = memo,
+                status = if (post) TransactionStatus.Posted else existing.status,
                 decision = tags.decision, plan = tags.plan, paymentMethod = tags.paymentMethod,
             )
             dao.updateTransaction(updated)
@@ -318,6 +320,7 @@ class LedgerRepository(
             if (oldLegs != newLegs) audit(transactionId, "Edited", "Accounts", before = accountNames(oldLegs), after = accountNames(newLegs))
             if (existing.memo != memo) audit(transactionId, "Edited", "Note", before = existing.memo ?: "None", after = memo ?: "None")
             if (tagText(existing) != tagText(updated)) audit(transactionId, "Edited", "Tags", before = tagText(existing), after = tagText(updated))
+            if (existing.status != updated.status) audit(transactionId, "StatusChanged", "${existing.status} → ${updated.status}", before = existing.status.name, after = updated.status.name)
         }
     }
 

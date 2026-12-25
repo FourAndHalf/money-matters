@@ -1,7 +1,13 @@
 package com.moneymatters.app.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,7 +18,10 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -47,10 +56,12 @@ fun AmountField(
     label: String = "Amount",
     focusRequester: FocusRequester = remember { FocusRequester() },
     onNext: () -> Unit = {},
-    onFocusChange: (Boolean) -> Unit = {},
 ) {
     val c = MoneyTheme.colors
     val keyboard = LocalSoftwareKeyboardController.current
+    val motion = MoneyTheme.motion
+    val reducedMotion = MoneyTheme.reducedMotion
+    var focused by remember { mutableStateOf(false) }
     val style = if (text.length > HERO_CHARS) MoneyTheme.type.metricCard else MoneyTheme.type.metricHero
     // The whole width takes the tap, not just the digits.
     Column(
@@ -76,7 +87,12 @@ fun AmountField(
                     modifier = Modifier
                         .fillMaxWidth()
                         .focusRequester(focusRequester)
-                        .onFocusChanged { onFocusChange(it.isFocused) }
+                        .onFocusChanged {
+                            // Leaving a sum turns it into its answer, so the figure on the page is always what will be saved.
+                            val settled = amountWhileTyping(text)
+                            if (focused && !it.isFocused && settled.value > 0) onTextChange(settled.asTyped())
+                            focused = it.isFocused
+                        }
                         .semantics { contentDescription = label },
                 )
             }
@@ -84,6 +100,19 @@ fun AmountField(
         val total = amountWhileTyping(text)
         if (text.any { it in OPERATOR_CHARS } && total.value > 0) {
             Text("= ${total.formatInr(showPaise = total.value % 100 != 0L)}", style = MoneyTheme.type.metricCard, color = c.muted, modifier = Modifier.padding(top = 4.dp))
+        }
+        // For keyboards whose number pad has no + − × ÷.
+        AnimatedVisibility(
+            visible = focused && text.isNotEmpty(),
+            enter = if (reducedMotion) fadeIn(motion.reducedFade) else expandVertically(motion.fluidIntSize) + fadeIn(motion.mediumFade),
+            exit = if (reducedMotion) fadeOut(motion.reducedFade) else shrinkVertically(motion.fluidIntSize) + fadeOut(motion.fastFade),
+            label = "operators",
+        ) {
+            Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("+", "−", "×", "÷").forEach { op ->
+                    Pill(op, { onTextChange(withOperator(text, op)) }, modifier = Modifier.weight(1f), height = 36.dp)
+                }
+            }
         }
     }
 }

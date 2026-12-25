@@ -80,8 +80,8 @@ class QuickAddViewModel(
         editError = null
     }
 
-    /** Writes the edit through [LedgerRepository.edit]; its refusals (closed month, investment entry) show as [editError]. */
-    fun saveEdit(onSaved: () -> Unit) {
+    /** Writes the edit through [LedgerRepository.edit]; its refusals (closed month, investment entry) show as [editError]. [post] also posts a draft. */
+    fun saveEdit(post: Boolean = false, onSaved: () -> Unit) {
         val form = editForm ?: return
         if (!form.canSave || isSaving) return
         viewModelScope.launch {
@@ -95,6 +95,7 @@ class QuickAddViewModel(
                     postings = form.postings(),
                     memo = form.note.trim().ifBlank { null },
                     tags = form.tags,
+                    post = post,
                 )
                 editForm = null
                 onSaved()
