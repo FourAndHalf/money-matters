@@ -21,7 +21,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.moneymatters.app.core.money.Paise
-import com.moneymatters.app.core.money.formatInr
 import com.moneymatters.app.feature.accounts.AccountStack
 import com.moneymatters.app.feature.accounts.AccountSummary
 import com.moneymatters.app.feature.transactions.SummaryRow
@@ -32,12 +31,14 @@ import com.moneymatters.app.ui.components.KeyValueRow
 import com.moneymatters.app.ui.components.ListRow
 import com.moneymatters.app.ui.components.Module
 import com.moneymatters.app.ui.components.ModuleHeader
+import com.moneymatters.app.ui.components.MoneyText
 import com.moneymatters.app.ui.components.NetWorthCard
 import com.moneymatters.app.ui.components.Pill
 import com.moneymatters.app.ui.components.StatusBadge
+import com.moneymatters.app.ui.components.TabHeader
 import com.moneymatters.app.ui.components.Tone
 import com.moneymatters.app.ui.icons.MoneyIcons
-import com.moneymatters.app.ui.components.TabHeader
+import com.moneymatters.app.ui.components.riseIn
 import com.moneymatters.app.ui.theme.MoneyTheme
 import kotlin.math.abs
 
@@ -95,14 +96,11 @@ fun HomeScreen(
             Module {
                 ModuleHeader("Month so far", subtitle = state.periodLabel)
                 val net = state.income - state.spent
-                KeyValueRow("Income", state.income.formatInr(), valueColor = MoneyTheme.colors.positive)
-                KeyValueRow("Spent", state.spent.formatInr(), valueColor = MoneyTheme.colors.negative)
-                KeyValueRow(
-                    "Net",
-                    Paise(abs(net.value)).formatInr(),
-                    divider = false,
-                    valueColor = if (net.value >= 0) MoneyTheme.colors.positive else MoneyTheme.colors.negative,
-                )
+                KeyValueRow("Income") { MoneyText(state.income, MoneyTheme.type.metricTable, showPaise = false, color = MoneyTheme.colors.positive) }
+                KeyValueRow("Spent") { MoneyText(state.spent, MoneyTheme.type.metricTable, showPaise = false, color = MoneyTheme.colors.negative) }
+                KeyValueRow("Net", divider = false) {
+                    MoneyText(Paise(abs(net.value)), MoneyTheme.type.metricTable, showPaise = false, color = if (net.value >= 0) MoneyTheme.colors.positive else MoneyTheme.colors.negative)
+                }
             }
         }
         if (state.draftCount > 0) {
@@ -120,7 +118,7 @@ fun HomeScreen(
         }
         padded(margin, "accounts") {
             Column {
-                ModuleHeader("Accounts", subtitle = if (state.accounts.size > 1) "Swipe the stack" else null, modifier = Modifier.padding(start = 2.dp, top = 8.dp), action = { Pill("View all", onOpenAccounts) })
+                ModuleHeader("Accounts", subtitle = if (state.accounts.size > 1) "Swipe the stack" else null, modifier = Modifier.riseIn().padding(start = 2.dp, top = 8.dp), action = { Pill("View all", onOpenAccounts) })
                 if (state.accounts.isEmpty()) Module { EmptyLine("No pinned accounts. Pin one from its card in Accounts.") } else AccountStack(state.accounts, onOpenAccount, onEditCard = onEditCard, onTogglePin = onTogglePin)
             }
         }
@@ -140,5 +138,6 @@ private fun EmptyLine(text: String) {
 }
 
 private fun LazyListScope.padded(margin: androidx.compose.ui.unit.Dp, key: String, content: @Composable () -> Unit) {
-    item(key) { Column(Modifier.padding(horizontal = margin)) { content() } }
+    // animateItem: the drafts card slides in and out as drafts come and go, and the rest makes room.
+    item(key) { Column(Modifier.animateItem().padding(horizontal = margin)) { content() } }
 }

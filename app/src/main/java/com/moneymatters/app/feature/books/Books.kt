@@ -9,9 +9,9 @@ import com.moneymatters.app.core.ledger.AccountKind
 import com.moneymatters.app.core.ledger.AccountType
 import com.moneymatters.app.core.ledger.AuditLogEntity
 import com.moneymatters.app.core.ledger.LedgerSnapshot
-import com.moneymatters.app.core.ledger.SUSPENSE_ACCOUNT
 import com.moneymatters.app.core.ledger.PaymentMethod
 import com.moneymatters.app.core.ledger.PostingEntity
+import com.moneymatters.app.core.ledger.SUSPENSE_ACCOUNT
 import com.moneymatters.app.core.ledger.TransactionEntity
 import com.moneymatters.app.core.ledger.TransactionStatus
 import com.moneymatters.app.core.money.Paise
@@ -23,6 +23,7 @@ import com.moneymatters.app.feature.accounts.AccountsState
 import com.moneymatters.app.feature.accounts.EntryStatus
 import com.moneymatters.app.feature.accounts.LedgerEntry
 import com.moneymatters.app.feature.accounts.LedgerSection
+import com.moneymatters.app.feature.accounts.hasCard
 import com.moneymatters.app.feature.dashboard.HomeState
 import com.moneymatters.app.feature.transactions.AuditEntry
 import com.moneymatters.app.feature.transactions.DayGroup
@@ -277,7 +278,7 @@ fun buildBooks(
         periodLabel = "Since ${dateLabel(start)}",
         income = Paise(income),
         spent = Paise(spent),
-        accounts = rows.filter { it.isPinned }.sortedBy { it.name.lowercase() },
+        accounts = rows.filter { it.isPinned && it.kind.hasCard }.sortedBy { it.name.lowercase() },
         recent = dayGroups.flatMap { it.items }.take(5),
         draftCount = snapshot.transactions.count { it.status == TransactionStatus.Draft },
     )

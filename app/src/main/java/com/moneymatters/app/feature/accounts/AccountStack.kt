@@ -1,9 +1,9 @@
 package com.moneymatters.app.feature.accounts
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -32,6 +32,8 @@ import com.moneymatters.app.ui.components.Module
 import com.moneymatters.app.ui.components.ModuleHeader
 import com.moneymatters.app.ui.components.Pill
 import com.moneymatters.app.ui.components.StackDots
+import com.moneymatters.app.ui.components.riseIn
+import com.moneymatters.app.ui.theme.MoneyMotion
 import com.moneymatters.app.ui.theme.MoneyTheme
 
 internal fun AccountKind.finish() = when (this) {
@@ -51,14 +53,13 @@ internal fun AccountKind.glyph(): String? = when (this) {
     AccountKind.Investment -> "↗"
 }
 
-/** Banks first, then cash, cards, deposits, investments and loans: the order cards are stacked in. */
-private val STACK_ORDER = listOf(
-    AccountKind.Bank, AccountKind.Cash, AccountKind.CreditCard,
-    AccountKind.FixedDeposit, AccountKind.Investment, AccountKind.Loan,
-)
+/** The accounts you pay with get a card, stacked in this order. Deposits, investments and loans are rows in their group. */
+private val STACK_ORDER = listOf(AccountKind.Bank, AccountKind.Cash, AccountKind.CreditCard)
 
-/** Groups [this] by kind in [STACK_ORDER]; the sort is stable, so the caller's order holds within a kind. */
-internal fun List<AccountSummary>.inStackOrder(): List<AccountSummary> = sortedBy { STACK_ORDER.indexOf(it.kind) }
+internal val AccountKind.hasCard: Boolean get() = this in STACK_ORDER
+
+/** The accounts that have a card, by kind in [STACK_ORDER]; the sort is stable, so the caller's order holds within a kind. */
+internal fun List<AccountSummary>.inStackOrder(): List<AccountSummary> = filter { it.kind.hasCard }.sortedBy { STACK_ORDER.indexOf(it.kind) }
 
 private fun AccountSummary.amountLabel() = when {
     isLiability -> "Owed"
@@ -71,19 +72,20 @@ private fun AccountSummary.amountLabel() = when {
 internal fun AccountSummary.utilisation(): Float? = cardLimit?.takeIf { it.value > 0 }?.let { (balance.value.toFloat() / it.value).coerceIn(0f, 1f) }
 
 /**
- * The account stack: swipe, tap the peeking edge or use the dots to bring another account to the front, and
+ * The account stack, for the kinds that have a card ([hasCard]): swipe, tap the peeking edge or use the dots to bring another account to the front, and
  * the panel under it shows that account's facts with a way into its ledger. [onShown] fires with the account at the front.
  * A pin sits in each card's top-right corner when [onTogglePin] is given.
  */
 @Composable
 fun AccountStack(accountList: List<AccountSummary>, onOpenAccount: (accountId: String) -> Unit, modifier: Modifier = Modifier, onEditCard: (AccountSummary) -> Unit = {}, onShown: (AccountSummary) -> Unit = {}, onTogglePin: ((AccountSummary) -> Unit)? = null) {
-    if (accountList.isEmpty()) return
     val accounts = remember(accountList) { accountList.inStackOrder() }
+    if (accounts.isEmpty()) return
+    val reducedMotion = MoneyTheme.reducedMotion
     var front by rememberSaveable { mutableIntStateOf(0) }
     val index = front.coerceIn(0, accounts.lastIndex)
     // Tells the caller which account is up front, so the list below can open the group it belongs to.
     LaunchedEffect(accounts[index].id) { onShown(accounts[index]) }
-    Column(modifier) {
+    Column(modifier.riseIn(asOne = true)) {
         CardStack(
             items = accounts,
             frontIndex = index,
@@ -116,7 +118,13 @@ fun AccountStack(accountList: List<AccountSummary>, onOpenAccount: (accountId: S
         Module(Modifier.padding(top = if (accounts.size > 1) 0.dp else 10.dp)) {
             AnimatedContent(
                 targetState = accounts[index],
-                transitionSpec = { fadeIn(tween(250)) togetherWith fadeOut(tween(140)) },
+                transitionSpec = {
+                    if (reducedMotion) {
+                        fadeIn(MoneyMotion.reducedFade) togetherWith fadeOut(MoneyMotion.reducedFade)
+                    } else {
+                        (fadeIn(MoneyMotion.mediumFade) + slideInVertically(MoneyMotion.SnappyIntOffset) { it / 6 }) togetherWith fadeOut(MoneyMotion.fastFade)
+                    }
+                },
                 label = "account-panel",
             ) { account -> AccountPanel(account, onOpen = { onOpenAccount(account.id) }, onEditCard = { onEditCard(account) }) }
         }

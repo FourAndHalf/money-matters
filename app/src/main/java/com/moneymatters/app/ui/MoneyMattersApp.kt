@@ -3,7 +3,12 @@ package com.moneymatters.app.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -15,12 +20,14 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -28,62 +35,73 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.dp
-import com.moneymatters.app.feature.accounts.AccountLedgerScreen
-import com.moneymatters.app.feature.accounts.AccountsScreen
-import com.moneymatters.app.feature.dashboard.HomeScreen
 import com.moneymatters.app.core.invest.Instrument
 import com.moneymatters.app.core.invest.RestateKind
 import com.moneymatters.app.core.invest.TradeSide
+import com.moneymatters.app.feature.accounts.AccountLedgerScreen
+import com.moneymatters.app.feature.accounts.AccountsScreen
+import com.moneymatters.app.feature.accounts.AddAccountScreen
+import com.moneymatters.app.feature.accounts.EditCardScreen
 import com.moneymatters.app.feature.books.BooksState
+import com.moneymatters.app.feature.budgets.BudgetsViewModel
+import com.moneymatters.app.feature.close.CloseScreen
+import com.moneymatters.app.feature.close.CloseViewModel
+import com.moneymatters.app.feature.dashboard.HomeScreen
 import com.moneymatters.app.feature.invest.ActionScreen
+import com.moneymatters.app.feature.invest.AddInvestmentScreen
 import com.moneymatters.app.feature.invest.AllotScreen
 import com.moneymatters.app.feature.invest.DepositCloseScreen
 import com.moneymatters.app.feature.invest.DepositDetailScreen
 import com.moneymatters.app.feature.invest.DepositScreen
 import com.moneymatters.app.feature.invest.DividendScreen
+import com.moneymatters.app.feature.invest.GainsScreen
 import com.moneymatters.app.feature.invest.HoldingDetailScreen
 import com.moneymatters.app.feature.invest.HoldingEditScreen
 import com.moneymatters.app.feature.invest.InvestScreen
 import com.moneymatters.app.feature.invest.InvestViewModel
 import com.moneymatters.app.feature.invest.PriceScreen
-import com.moneymatters.app.feature.accounts.AddAccountScreen
-import com.moneymatters.app.feature.accounts.EditCardScreen
-import com.moneymatters.app.feature.close.CloseScreen
-import com.moneymatters.app.feature.invest.AddInvestmentScreen
-import com.moneymatters.app.feature.close.CloseViewModel
-import com.moneymatters.app.feature.invest.GainsScreen
 import com.moneymatters.app.feature.invest.PricesScreen
-import com.moneymatters.app.feature.market.MarketScreen
-import com.moneymatters.app.feature.market.MarketViewModel
-import com.moneymatters.app.feature.market.rememberNotificationPermissionRequest
 import com.moneymatters.app.feature.invest.SipDetailScreen
 import com.moneymatters.app.feature.invest.SipFormScreen
 import com.moneymatters.app.feature.invest.TradeScreen
+import com.moneymatters.app.feature.loans.LoansViewModel
+import com.moneymatters.app.feature.market.MarketScreen
+import com.moneymatters.app.feature.market.MarketViewModel
+import com.moneymatters.app.feature.market.rememberNotificationPermissionRequest
 import com.moneymatters.app.feature.quickadd.QuickAddPrefs
 import com.moneymatters.app.feature.quickadd.QuickAddScreen
 import com.moneymatters.app.feature.quickadd.QuickAddViewModel
-import com.moneymatters.app.feature.budgets.BudgetsViewModel
 import com.moneymatters.app.feature.reconcile.ReconcileScreen
 import com.moneymatters.app.feature.reconcile.ReconcileViewModel
-import com.moneymatters.app.feature.loans.LoansViewModel
 import com.moneymatters.app.feature.recurring.RecurringViewModel
 import com.moneymatters.app.feature.reports.ReportsViewModel
 import com.moneymatters.app.feature.settings.MoreScreen
 import com.moneymatters.app.feature.settings.SettingsScreen
 import com.moneymatters.app.feature.settings.SettingsViewModel
-import com.moneymatters.app.feature.widget.LaunchTarget
 import com.moneymatters.app.feature.transactions.EditEntryScreen
 import com.moneymatters.app.feature.transactions.TransactionDetailScreen
 import com.moneymatters.app.feature.transactions.TransactionsScreen
 import com.moneymatters.app.feature.transactions.TxnStatus
+import com.moneymatters.app.feature.widget.LaunchTarget
+import com.moneymatters.app.ui.components.CircularReveal
+import com.moneymatters.app.ui.components.EntranceHost
+import com.moneymatters.app.ui.components.LocalSharedRoute
 import com.moneymatters.app.ui.components.MoneyBottomBar
 import com.moneymatters.app.ui.components.NavItem
 import com.moneymatters.app.ui.components.QuickAddFab
+import com.moneymatters.app.ui.components.SharedRoute
+import com.moneymatters.app.ui.components.ToastHost
+import com.moneymatters.app.ui.components.ToastState
 import com.moneymatters.app.ui.icons.MoneyIcons
+import com.moneymatters.app.ui.theme.MoneyMotion
 import com.moneymatters.app.ui.theme.MoneyTheme
 
 private val Tabs = listOf(
@@ -101,7 +119,8 @@ private const val MORE_TAB = 4
 
 private enum class InvestOverlay { Trade, Price, Dividend, Action, Allot, NewDeposit, CloseDeposit, NewSip, Add, EditHolding, EditDeposit, EditSip }
 
-private sealed class AppRoute(val depth: Int, val isModal: Boolean = false) {
+/** [fromFab] pages open out of the + button and close back into it. */
+private sealed class AppRoute(val depth: Int, val isModal: Boolean = false, val fromFab: Boolean = false) {
     data object Tabs : AppRoute(depth = 0)
     data object More : AppRoute(depth = 1)
     data object Settings : AppRoute(depth = 1)
@@ -115,14 +134,19 @@ private sealed class AppRoute(val depth: Int, val isModal: Boolean = false) {
     data object Prices : AppRoute(depth = 1)
     data object Gains : AppRoute(depth = 1)
     data object Markets : AppRoute(depth = 1)
-    data object QuickAdd : AppRoute(depth = 3, isModal = true)
+    data object QuickAdd : AppRoute(depth = 3, isModal = true, fromFab = true)
     data object EditEntry : AppRoute(depth = 3, isModal = true)
-    data object AddAccount : AppRoute(depth = 3, isModal = true)
+    data object AddAccount : AppRoute(depth = 3, isModal = true, fromFab = true)
     data object EditCard : AppRoute(depth = 3, isModal = true)
-    data class InvestModal(val overlay: InvestOverlay) : AppRoute(depth = 3, isModal = true)
+    data class InvestModal(val overlay: InvestOverlay) : AppRoute(depth = 3, isModal = true, fromFab = overlay == InvestOverlay.Add)
 }
 
+/** How far the page underneath steps back, and how much it dims, while another opens over it. */
+private const val RECEDE_SCALE = 0.94f
+private const val RECEDE_ALPHA = 0.45f
+
 /** App shell: canvas, current tab, Quick Add and the floating bottom bar. */
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun MoneyMattersApp(books: BooksState, quickAdd: QuickAddViewModel, quickAddPrefs: QuickAddPrefs, settings: SettingsViewModel, invest: InvestViewModel, closeModel: CloseViewModel, launchTarget: LaunchTarget? = null, onLaunchHandled: () -> Unit = {}, recurring: RecurringViewModel? = null, budgets: BudgetsViewModel? = null, reconcile: ReconcileViewModel? = null, reports: ReportsViewModel? = null, loans: LoansViewModel? = null, market: MarketViewModel? = null) {
     val accounts = books.accounts
@@ -162,6 +186,10 @@ fun MoneyMattersApp(books: BooksState, quickAdd: QuickAddViewModel, quickAddPref
     val c = MoneyTheme.colors
     val motion = MoneyTheme.motion
     val reducedMotion = MoneyTheme.reducedMotion
+    // Keeps each tab's scroll position, search and filters while a page is open over it or another tab is showing.
+    val tabStates = rememberSaveableStateHolder()
+    val toast = remember { ToastState() }
+    var fabCenter by remember { mutableStateOf(Offset.Unspecified) }
 
     Box(
         Modifier
@@ -208,6 +236,9 @@ fun MoneyMattersApp(books: BooksState, quickAdd: QuickAddViewModel, quickAddPref
             else -> AppRoute.Tabs
         }
 
+        val recede = scaleOut(targetScale = RECEDE_SCALE, animationSpec = motion.fluid) + fadeOut(motion.fluid, targetAlpha = RECEDE_ALPHA)
+        val comeBack = scaleIn(initialScale = RECEDE_SCALE, animationSpec = motion.fluid) + fadeIn(motion.fluid, initialAlpha = RECEDE_ALPHA)
+        SharedTransitionLayout(Modifier.fillMaxSize()) {
         AnimatedContent(
             targetState = route,
             modifier = Modifier.fillMaxSize(),
@@ -220,14 +251,33 @@ fun MoneyMattersApp(books: BooksState, quickAdd: QuickAddViewModel, quickAddPref
                         targetContentZIndex = z,
                     )
                 } else {
+                    val opensEntry = targetState is AppRoute.TransactionDetail && initialState == AppRoute.Tabs
+                    val closesEntry = initialState is AppRoute.TransactionDetail && targetState == AppRoute.Tabs
                     when {
+                        // The page itself draws the circle (CircularReveal); the one underneath stays put until it is covered.
+                        targetState.fromFab && initialState == AppRoute.Tabs -> ContentTransform(
+                            targetContentEnter = EnterTransition.None,
+                            initialContentExit = recede + ExitTransition.KeepUntilTransitionsFinished,
+                            targetContentZIndex = z,
+                        )
+                        initialState.fromFab && targetState == AppRoute.Tabs -> ContentTransform(
+                            targetContentEnter = comeBack,
+                            initialContentExit = ExitTransition.KeepUntilTransitionsFinished,
+                            targetContentZIndex = z,
+                        )
+                        // The tapped row grows into the entry's amount (sharedContainer), so the page fades in around it.
+                        opensEntry || closesEntry -> ContentTransform(
+                            targetContentEnter = fadeIn(motion.mediumFade),
+                            initialContentExit = fadeOut(motion.mediumFade),
+                            targetContentZIndex = z,
+                        )
                         targetState.isModal && !initialState.isModal -> ContentTransform(
                             targetContentEnter = slideInVertically(motion.fluidIntOffset) { it } + fadeIn(motion.mediumFade),
-                            initialContentExit = fadeOut(motion.fastFade),
+                            initialContentExit = recede,
                             targetContentZIndex = z,
                         )
                         initialState.isModal && !targetState.isModal -> ContentTransform(
-                            targetContentEnter = fadeIn(motion.mediumFade),
+                            targetContentEnter = comeBack,
                             initialContentExit = slideOutVertically(motion.fluidIntOffset) { it } + fadeOut(motion.fastFade),
                             targetContentZIndex = z,
                         )
@@ -238,11 +288,11 @@ fun MoneyMattersApp(books: BooksState, quickAdd: QuickAddViewModel, quickAddPref
                         )
                         targetState.depth > initialState.depth -> ContentTransform(
                             targetContentEnter = slideInHorizontally(motion.navigationIntOffset) { it } + fadeIn(motion.mediumFade),
-                            initialContentExit = slideOutHorizontally(motion.navigationIntOffset) { -(it * 0.15f).toInt() } + fadeOut(motion.fastFade),
+                            initialContentExit = slideOutHorizontally(motion.navigationIntOffset) { -(it * 0.2f).toInt() } + recede,
                             targetContentZIndex = z,
                         )
                         targetState.depth < initialState.depth -> ContentTransform(
-                            targetContentEnter = slideInHorizontally(motion.navigationIntOffset) { -(it * 0.15f).toInt() } + fadeIn(motion.mediumFade),
+                            targetContentEnter = slideInHorizontally(motion.navigationIntOffset) { -(it * 0.2f).toInt() } + comeBack,
                             initialContentExit = slideOutHorizontally(motion.navigationIntOffset) { it } + fadeOut(motion.fastFade),
                             targetContentZIndex = z,
                         )
@@ -257,7 +307,9 @@ fun MoneyMattersApp(books: BooksState, quickAdd: QuickAddViewModel, quickAddPref
             label = "routeTransition",
         ) { activeRoute ->
             val isActive = route == activeRoute
-            Box(Modifier.fillMaxSize().background(c.canvas)) {
+            val shared = SharedRoute(this@SharedTransitionLayout, this@AnimatedContent, origin = tab)
+            CompositionLocalProvider(LocalSharedRoute provides shared) {
+            RouteFrame(activeRoute, fabCenter) {
                 when (activeRoute) {
                     AppRoute.EditCard -> {
                         val live = settings.cardEdit
@@ -267,7 +319,7 @@ fun MoneyMattersApp(books: BooksState, quickAdd: QuickAddViewModel, quickAddPref
                             BackHandler(enabled = isActive) { settings.cancelEditCard() }
                             EditCardScreen(
                                 form, settings.cardEditError, settings.isSavingAccount,
-                                onChange = { settings.cardEdit = it }, onSave = { settings.saveCardEdit(onSaved = {}) }, onClose = settings::cancelEditCard,
+                                onChange = { settings.cardEdit = it }, onSave = { settings.saveCardEdit(onSaved = { toast.show("Card updated") }) }, onClose = settings::cancelEditCard,
                             )
                         }
                     }
@@ -276,7 +328,7 @@ fun MoneyMattersApp(books: BooksState, quickAdd: QuickAddViewModel, quickAddPref
                         AddAccountScreen(
                             settings.newAccount, settings.newAccountError, settings.isSavingAccount,
                             onChange = { settings.newAccount = it },
-                            onSave = { settings.saveNewAccount(onSaved = { showAddAccount = false }) },
+                            onSave = { settings.saveNewAccount(onSaved = { showAddAccount = false; toast.show("Account added") }) },
                             onClose = { showAddAccount = false; settings.resetNewAccount() },
                         )
                     }
@@ -452,7 +504,7 @@ fun MoneyMattersApp(books: BooksState, quickAdd: QuickAddViewModel, quickAddPref
                             BackHandler(enabled = isActive) { quickAdd.cancelEdit() }
                             EditEntryScreen(
                                 form, quickAdd.editError, quickAdd.isSaving,
-                                onChange = { quickAdd.editForm = it }, onSave = { quickAdd.saveEdit(onSaved = {}) }, onClose = quickAdd::cancelEdit,
+                                onChange = { quickAdd.editForm = it }, onSave = { quickAdd.saveEdit(onSaved = { toast.show("Changes saved") }) }, onClose = quickAdd::cancelEdit,
                             )
                         }
                     }
@@ -470,7 +522,7 @@ fun MoneyMattersApp(books: BooksState, quickAdd: QuickAddViewModel, quickAddPref
                                     { r.startFromTransaction(txn.id) { ok -> if (ok) { openTransactionId = null; moreOnRecurring = true; showMore = true } } }
                                 },
                                 onDelete = if (txn.status == TxnStatus.Draft) {
-                                    { quickAdd.deleteDraft(txn.id) { openTransactionId = null } }
+                                    { quickAdd.deleteDraft(txn.id) { openTransactionId = null; toast.show("Draft deleted") } }
                                 } else {
                                     null
                                 },
@@ -480,7 +532,7 @@ fun MoneyMattersApp(books: BooksState, quickAdd: QuickAddViewModel, quickAddPref
                     }
                     AppRoute.QuickAdd -> {
                         BackHandler(enabled = isActive) { showQuickAdd = false }
-                        QuickAddScreen(quickAdd, quickAddPrefs, onClose = { quickAdd.reset(); showQuickAdd = false })
+                        QuickAddScreen(quickAdd, quickAddPrefs, onClose = { quickAdd.reset(); showQuickAdd = false }, onSaved = toast::show)
                     }
                     AppRoute.Close -> {
                         BackHandler(enabled = isActive) { showClose = false }
@@ -520,12 +572,12 @@ fun MoneyMattersApp(books: BooksState, quickAdd: QuickAddViewModel, quickAddPref
                                     val forward = targetState > initialState
                                     val enter = fadeIn(motion.mediumFade) +
                                         slideInHorizontally(motion.navigationIntOffset) { width ->
-                                            val shift = (width * 0.06f).toInt()
+                                            val shift = (width * 0.14f).toInt()
                                             if (forward) shift else -shift
                                         }
                                     val exit = fadeOut(motion.fastFade) +
                                         slideOutHorizontally(motion.navigationIntOffset) { width ->
-                                            val shift = (width * 0.06f).toInt()
+                                            val shift = (width * 0.14f).toInt()
                                             if (forward) -shift else shift
                                         }
                                     enter togetherWith exit
@@ -533,6 +585,10 @@ fun MoneyMattersApp(books: BooksState, quickAdd: QuickAddViewModel, quickAddPref
                             },
                             label = "tabTransition",
                         ) { currentTab ->
+                            // Each tab names its own entries, so the same one on Home and Transactions never pairs up mid-switch.
+                            CompositionLocalProvider(LocalSharedRoute provides SharedRoute(shared.transition, shared.visibility, origin = currentTab)) {
+                            tabStates.SaveableStateProvider("tab-$currentTab") {
+                            EntranceHost {
                             when (currentTab) {
                                 0 -> HomeScreen(
                                     books.home,
@@ -583,6 +639,9 @@ fun MoneyMattersApp(books: BooksState, quickAdd: QuickAddViewModel, quickAddPref
                                     )
                                 }
                             }
+                            }
+                            }
+                            }
                         }
                         Box(
                             Modifier
@@ -595,6 +654,8 @@ fun MoneyMattersApp(books: BooksState, quickAdd: QuickAddViewModel, quickAddPref
                     }
                 }
             }
+            }
+        }
         }
 
         AnimatedVisibility(
@@ -602,12 +663,12 @@ fun MoneyMattersApp(books: BooksState, quickAdd: QuickAddViewModel, quickAddPref
             enter = if (reducedMotion) {
                 fadeIn(motion.reducedFade)
             } else {
-                scaleIn(initialScale = 0.85f, animationSpec = motion.snappy) + fadeIn(motion.mediumFade)
+                scaleIn(initialScale = 0.4f, animationSpec = MoneyMotion.Bouncy) + fadeIn(motion.mediumFade)
             },
             exit = if (reducedMotion) {
                 fadeOut(motion.reducedFade)
             } else {
-                scaleOut(targetScale = 0.85f, animationSpec = motion.snappy) + fadeOut(motion.fastFade)
+                scaleOut(targetScale = 0.6f, animationSpec = motion.snappy) + fadeOut(motion.fastFade)
             },
             modifier = Modifier
                 .align(Alignment.BottomEnd)
@@ -616,6 +677,12 @@ fun MoneyMattersApp(books: BooksState, quickAdd: QuickAddViewModel, quickAddPref
             label = "quickAddFab",
         ) {
             QuickAddFab(
+                modifier = Modifier.onGloballyPositioned { if (route == AppRoute.Tabs) fabCenter = it.boundsInRoot().center },
+                label = when (tab) {
+                    ACCOUNTS_TAB -> "Account"
+                    INVEST_TAB -> "Investment"
+                    else -> null
+                },
                 // The + does what the page it is on needs: add an account on Accounts, an investment on Invest, an entry elsewhere.
                 onClick = {
                     when (tab) {
@@ -626,5 +693,21 @@ fun MoneyMattersApp(books: BooksState, quickAdd: QuickAddViewModel, quickAddPref
                 },
             )
         }
+
+        ToastHost(toast, Modifier.align(Alignment.TopCenter))
+    }
+}
+
+/** A page's canvas and opening stagger, wrapped in the circle that opens it when it comes from the + button. */
+@Composable
+private fun AnimatedVisibilityScope.RouteFrame(route: AppRoute, fabCenter: Offset, content: @Composable BoxScope.() -> Unit) {
+    val canvas = Modifier.fillMaxSize().background(MoneyTheme.colors.canvas)
+    when {
+        route.fromFab && !MoneyTheme.reducedMotion -> CircularReveal(fabCenter, Modifier.fillMaxSize()) {
+            Box(canvas) { EntranceHost { content() } }
+        }
+        // The tabs stagger one by one, each the first time it is opened.
+        route == AppRoute.Tabs -> Box(canvas, content = content)
+        else -> Box(canvas) { EntranceHost { content() } }
     }
 }

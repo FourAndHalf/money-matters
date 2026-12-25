@@ -1,6 +1,8 @@
 package com.moneymatters.app.feature.quickadd
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -28,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -39,7 +42,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -52,16 +58,16 @@ import com.moneymatters.app.feature.books.displayName
 import com.moneymatters.app.feature.books.label
 import com.moneymatters.app.ui.components.CollapsibleBody
 import com.moneymatters.app.ui.components.CollapsibleModuleHeader
-import com.moneymatters.app.ui.components.DetailTopBar
 import com.moneymatters.app.ui.components.DateField
+import com.moneymatters.app.ui.components.DetailTopBar
 import com.moneymatters.app.ui.components.FormField
 import com.moneymatters.app.ui.components.InnerPanel
-import com.moneymatters.app.ui.components.PostingLineRow
 import com.moneymatters.app.ui.components.ListRow
 import com.moneymatters.app.ui.components.Module
 import com.moneymatters.app.ui.components.MoneyText
 import com.moneymatters.app.ui.components.Pill
 import com.moneymatters.app.ui.components.PillStyle
+import com.moneymatters.app.ui.components.PostingLineRow
 import com.moneymatters.app.ui.components.RowDivider
 import com.moneymatters.app.ui.components.SearchField
 import com.moneymatters.app.ui.components.StatusBadge
@@ -69,6 +75,7 @@ import com.moneymatters.app.ui.components.Tone
 import com.moneymatters.app.ui.components.evaluateAmountExpression
 import com.moneymatters.app.ui.components.pressScale
 import com.moneymatters.app.ui.components.rememberMoneyHaptics
+import com.moneymatters.app.ui.components.shakeOn
 import com.moneymatters.app.ui.theme.MoneyTheme
 import java.time.format.DateTimeFormatter
 
@@ -89,6 +96,7 @@ fun QuickAddScreen(
     prefs: QuickAddPrefs,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    onSaved: (message: String) -> Unit = {},
 ) {
     val snapshot by viewModel.snapshot.collectAsState()
     val form = viewModel.form
@@ -111,6 +119,9 @@ fun QuickAddScreen(
     var splitMode by rememberSaveable(form.kind) { mutableStateOf(form.splits.isNotEmpty()) }
     var showDetails by rememberSaveable { mutableStateOf(false) }
     var showJournal by rememberSaveable(form.kind) { mutableStateOf(prefs.shouldAutoShowPreview(form.kind)) }
+
+    // How many times Save was tapped before the form was ready.
+    var refusals by remember { mutableIntStateOf(0) }
 
     val postings = postingsFor(form)
     val balanced = isBalanced(postings)
@@ -272,7 +283,16 @@ fun QuickAddScreen(
                             divider = false,
                             modifier = Modifier.clickable { pickerTarget = PickerTarget.From; pickerQuery = "" },
                         )
-                        pickerTarget?.takeIf { it !is PickerTarget.Split }?.let { target ->
+                        val open = pickerTarget?.takeIf { it !is PickerTarget.Split }
+                        // Kept while the list folds away, so it closes with its accounts still in it.
+                        var target by remember { mutableStateOf(open ?: PickerTarget.To) }
+                        if (open != null) target = open
+                        AnimatedVisibility(
+                            visible = open != null,
+                            enter = if (reducedMotion) fadeIn(motion.reducedFade) else expandVertically(motion.fluidIntSize) + fadeIn(motion.mediumFade),
+                            exit = if (reducedMotion) fadeOut(motion.reducedFade) else shrinkVertically(motion.fluidIntSize) + fadeOut(motion.fastFade),
+                            label = "accountPicker",
+                        ) {
                             AccountPicker(
                                 accounts = accounts.filter { if (target == PickerTarget.To) form.kind.matchesTo(it) else form.kind.matchesFrom(it) },
                                 query = pickerQuery,
@@ -376,26 +396,45 @@ fun QuickAddScreen(
                 item("error") { Text("Couldn't save — try again.", color = MoneyTheme.colors.negative, style = MoneyTheme.type.bodySm) }
             }
         }
+        val missing = missingFrom(form)
+        val canSave = missing == null && !viewModel.isSaving
+        fun save(asDraft: Boolean) {
+            if (missing != null) {
+                haptics.warning()
+                refusals++
+                return
+            }
+            // Read before saving: closing the page clears the form.
+            val message = savedMessage(form, asDraft)
+            viewModel.save(asDraft) { haptics.confirm(); prefs.recordSave(form.kind); onSaved(message); onClose() }
+        }
+        // Only after a tap that couldn't save, and gone as soon as the form is ready.
+        AnimatedVisibility(
+            visible = refusals > 0 && missing != null,
+            enter = if (reducedMotion) fadeIn(motion.reducedFade) else expandVertically(motion.fluidIntSize) + fadeIn(motion.mediumFade),
+            exit = if (reducedMotion) fadeOut(motion.reducedFade) else shrinkVertically(motion.fluidIntSize) + fadeOut(motion.fastFade),
+            label = "missingHint",
+        ) {
+            var lastMissing by remember { mutableStateOf(missing.orEmpty()) }
+            if (missing != null) lastMissing = missing
+            Text(
+                lastMissing,
+                style = MoneyTheme.type.labelRegular,
+                color = MoneyTheme.colors.negative,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(top = 10.dp).semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = margin, vertical = 14.dp),
+                .padding(horizontal = margin, vertical = 14.dp)
+                .shakeOn(refusals),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            val canSave = form.payee.isNotBlank() && balanced && !viewModel.isSaving
-            Pill(
-                "Save as draft",
-                onClick = { viewModel.save(asDraft = true) { haptics.confirm(); prefs.recordSave(form.kind); onClose() } },
-                modifier = Modifier.weight(1f).alpha(if (canSave) 1f else 0.4f),
-                height = 48.dp,
-            )
-            Pill(
-                "Post",
-                onClick = { viewModel.save(asDraft = false) { haptics.confirm(); prefs.recordSave(form.kind); onClose() } },
-                style = PillStyle.Primary,
-                modifier = Modifier.weight(1f).alpha(if (canSave) 1f else 0.4f),
-                height = 48.dp,
-            )
+            val readiness by animateFloatAsState(if (canSave) 1f else 0.4f, if (reducedMotion) snap() else motion.fluid, label = "canSave")
+            Pill("Save as draft", onClick = { save(asDraft = true) }, modifier = Modifier.weight(1f).alpha(readiness), height = 48.dp)
+            Pill("Post", onClick = { save(asDraft = false) }, style = PillStyle.Primary, modifier = Modifier.weight(1f).alpha(readiness), height = 48.dp)
         }
     }
 }

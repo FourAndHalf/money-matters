@@ -9,6 +9,7 @@ import com.moneymatters.app.core.ledger.PaymentMethod
 import com.moneymatters.app.core.ledger.PlanKind
 import com.moneymatters.app.core.ledger.PostingLine
 import com.moneymatters.app.core.money.Paise
+import com.moneymatters.app.core.money.formatInr
 import com.moneymatters.app.core.money.parseRupees
 import java.time.LocalDate
 
@@ -94,6 +95,22 @@ fun postingsFor(form: QuickAddForm): List<PostingLine> {
     val from = form.fromAccountId ?: return emptyList()
     if (form.amount.value <= 0) return emptyList()
     return listOf(PostingLine(to, debit = form.amount), PostingLine(from, credit = form.amount))
+}
+
+/** The first thing [form] still needs before it can be saved, in the order the page asks for it; null when it is ready. */
+fun missingFrom(form: QuickAddForm): String? = when {
+    form.splits.isEmpty() && form.amount.value <= 0 -> "Enter an amount"
+    form.payee.isBlank() -> "Add a payee"
+    form.splits.isEmpty() && form.toAccountId == null -> "Choose: ${form.kind.toLabel.lowercase()}"
+    form.splits.isEmpty() && form.fromAccountId == null -> "Choose: ${form.kind.fromLabel.lowercase()}"
+    !isBalanced(postingsFor(form)) -> "Debits and credits must match"
+    else -> null
+}
+
+/** What was just saved, for the confirmation: `Posted ₹250 · Swiggy`. */
+fun savedMessage(form: QuickAddForm, asDraft: Boolean): String {
+    val total = postingsFor(form).fold(Paise.Zero) { sum, p -> sum + (p.debit ?: Paise.Zero) }
+    return "${if (asDraft) "Draft saved" else "Posted"} ${total.formatInr(showPaise = total.value % 100 != 0L)} · ${form.payee.trim()}"
 }
 
 /** Live "✓ Balanced" check: at least two legs, every debit-paise equal to every credit-paise, and non-zero. */

@@ -23,20 +23,21 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.moneymatters.app.core.money.formatInr
+import com.moneymatters.app.ui.components.AuditRow
 import com.moneymatters.app.ui.components.ConfirmDialog
 import com.moneymatters.app.ui.components.DetailTopBar
 import com.moneymatters.app.ui.components.InnerPanel
-import com.moneymatters.app.ui.components.PostingLineRow
-import com.moneymatters.app.ui.components.AuditRow
 import com.moneymatters.app.ui.components.Module
 import com.moneymatters.app.ui.components.ModuleHeader
 import com.moneymatters.app.ui.components.MoneyText
 import com.moneymatters.app.ui.components.Pill
 import com.moneymatters.app.ui.components.PillStyle
+import com.moneymatters.app.ui.components.PostingLineRow
 import com.moneymatters.app.ui.components.RowDivider
 import com.moneymatters.app.ui.components.StatusBadge
 import com.moneymatters.app.ui.components.Tone
 import com.moneymatters.app.ui.components.amountColor
+import com.moneymatters.app.ui.components.sharedContainer
 import com.moneymatters.app.ui.theme.MoneyMattersTheme
 import com.moneymatters.app.ui.theme.MoneyTheme
 
@@ -124,7 +125,7 @@ fun TransactionDetailScreen(
 @Composable
 private fun AmountHero(detail: TransactionDetail) {
     val c = MoneyTheme.colors
-    Module(shape = MoneyTheme.shapes.xl) {
+    Module(Modifier.sharedContainer("entry-${detail.id}"), shape = MoneyTheme.shapes.xl) {
         Text("${detail.category} · ${detail.accountName}", style = MoneyTheme.type.bodySm, color = c.muted)
         MoneyText(detail.amount, style = MoneyTheme.type.metricHero, showPaise = false, color = amountColor(detail.amount, detail.isTransfer), modifier = Modifier.padding(top = 6.dp, bottom = 14.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

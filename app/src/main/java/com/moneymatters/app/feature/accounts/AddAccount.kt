@@ -94,8 +94,8 @@ fun AddAccountScreen(
             contentPadding = PaddingValues(horizontal = margin, vertical = MoneyTheme.spacing.sm),
             verticalArrangement = Arrangement.spacedBy(MoneyTheme.spacing.gutter),
         ) {
-            item("preview") {
-                // A live preview, so the card you are adding looks like it will in the stack.
+            if (draft.kind.hasCard) item("preview") {
+                // A live preview, so the card you are adding looks like it will in the stack. A loan has no card.
                 val limit = parseRupees(draft.creditLimit)
                 val owedOrHeld = parseRupees(draft.openingBalance) ?: com.moneymatters.app.core.money.Paise.Zero
                 androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().height(176.dp).clip(MoneyTheme.shapes.xl)) {

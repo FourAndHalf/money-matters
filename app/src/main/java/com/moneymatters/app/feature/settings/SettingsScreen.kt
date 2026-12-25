@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import com.moneymatters.app.core.profile.TaxRegime
 import com.moneymatters.app.core.security.LockTimeout
 import com.moneymatters.app.ui.components.DetailTopBar
+import com.moneymatters.app.ui.components.EntranceHost
 import com.moneymatters.app.ui.components.FormField
 import com.moneymatters.app.ui.components.ListRow
 import com.moneymatters.app.ui.components.Module
@@ -91,11 +92,13 @@ fun SettingsScreen(viewModel: SettingsViewModel, onClose: () -> Unit, modifier: 
         Box(Modifier.fillMaxSize().background(c.canvas)) {
             if (currentSection != null) {
                 BackHandler(enabled = section == currentSection) { section = null }
-                when (currentSection) {
-                    SettingsSection.Profile -> ProfileSettingsScreen(viewModel, onBack = { section = null })
-                    SettingsSection.Security -> SecuritySettingsScreen(viewModel, onBack = { section = null })
-                    SettingsSection.Accounts -> AccountsEditorScreen(viewModel, onBack = { section = null })
-                    SettingsSection.Ai -> AiSettingsScreen(viewModel, onBack = { section = null })
+                EntranceHost {
+                    when (currentSection) {
+                        SettingsSection.Profile -> ProfileSettingsScreen(viewModel, onBack = { section = null })
+                        SettingsSection.Security -> SecuritySettingsScreen(viewModel, onBack = { section = null })
+                        SettingsSection.Accounts -> AccountsEditorScreen(viewModel, onBack = { section = null })
+                        SettingsSection.Ai -> AiSettingsScreen(viewModel, onBack = { section = null })
+                    }
                 }
             } else {
                 val margin = MoneyTheme.spacing.margin

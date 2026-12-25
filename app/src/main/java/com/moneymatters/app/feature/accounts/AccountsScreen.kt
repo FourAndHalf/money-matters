@@ -36,7 +36,7 @@ import com.moneymatters.app.ui.theme.MoneyMattersTheme
 import com.moneymatters.app.ui.components.TabHeader
 import com.moneymatters.app.ui.theme.MoneyTheme
 
-/** Accounts (P08): the account tree grouped by type, a net worth summary and earmarks. */
+/** Accounts (P08): a net worth summary, cards for banks, cash and credit cards, every account grouped by type, and earmarks. */
 @Composable
 fun AccountsScreen(
     state: AccountsState,
@@ -63,7 +63,7 @@ fun AccountsScreen(
         item("net-worth") {
             NetWorthCard(state.netWorth, state.assetsTotal, state.liabilitiesTotal, Modifier.padding(horizontal = margin))
         }
-        val stack = state.groups.flatMap { it.items }
+        val stack = state.groups.flatMap { it.items }.filter { it.kind.hasCard }
         if (stack.isNotEmpty()) {
             item("stack") {
                 AccountStack(

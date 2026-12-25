@@ -2,12 +2,14 @@ package com.moneymatters.app.feature.accounts
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.moneymatters.app.core.ledger.AccountKind
 import com.moneymatters.app.ui.theme.MoneyMattersTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -51,9 +53,8 @@ class AccountsScreenTest {
     @Test fun `only the group of the account up front is open, the rest are collapsed`() {
         var opened: String? = null
         compose.setContent { MoneyMattersTheme { AccountsScreen(SampleAccounts.state, onOpenAccount = { opened = it }) } }
-        // HDFC Bank leads the stack, so Bank & cash is open and Loans is not: its last "Car loan" is only a stack card.
-        compose.onAllNodesWithText("Car loan").onLast().performClick()
-        assertNull(opened)
+        // HDFC Bank leads the stack, so Bank & cash is open and Loans is not. A loan has no card, so its name is nowhere.
+        compose.onNodeWithText("Car loan").assertDoesNotExist()
         compose.onAllNodesWithText("HDFC Bank").onLast().performClick()
         assertEquals("hdfc-bank", opened)
     }
@@ -68,8 +69,20 @@ class AccountsScreenTest {
         compose.onAllNodesWithText("HDFC Bank").onLast().performClick()
         assertNull(opened)
         compose.onNodeWithText("Loans").performClick()
-        compose.onAllNodesWithText("Car loan").onLast().performClick()
-        assertNull(opened)
+        compose.onNodeWithText("Car loan").assertDoesNotExist()
+    }
+
+    @Test fun `the stack has a card for each bank, cash and credit card account and no other`() {
+        compose.setContent { MoneyMattersTheme { AccountsScreen(SampleAccounts.state, onOpenAccount = {}) } }
+        val withCard = SampleAccounts.state.groups.flatMap { it.items }.count { it.kind in setOf(AccountKind.Bank, AccountKind.Cash, AccountKind.CreditCard) }
+        compose.onNodeWithContentDescription("Account cards, 1 of $withCard", substring = true).assertIsDisplayed()
+    }
+
+    @Test fun `with only loans and deposits there is no stack, just their groups`() {
+        val state = SampleAccounts.state.let { s -> s.copy(groups = s.groups.map { g -> g.copy(items = g.items.filterNot { it.kind.hasCard }) }.filter { it.items.isNotEmpty() }) }
+        compose.setContent { MoneyMattersTheme { AccountsScreen(state, onOpenAccount = {}) } }
+        compose.onNodeWithContentDescription("Account cards", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Loans").assertIsDisplayed()
     }
 
     @Test fun `net worth is assets minus liabilities`() {

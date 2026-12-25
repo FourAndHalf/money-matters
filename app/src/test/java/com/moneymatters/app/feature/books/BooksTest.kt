@@ -79,12 +79,12 @@ class BooksTest {
         repo.setPinned(bank, true)
         repo.setPinned(fd, true)
         val pinned = books()
-        assertEquals(setOf(bank, fd), pinned.home.accounts.map { it.id }.toSet())
+        assertEquals(setOf(bank), pinned.home.accounts.map { it.id }.toSet()) // a deposit has no card, pinned or not
         assertTrue(pinned.home.accounts.all { it.isPinned })
         assertEquals(setOf(bank, card, cash, fd, loan), pinned.accounts.groups.flatMap { it.items }.map { it.id }.toSet())
 
         repo.setPinned(bank, false)
-        assertEquals(setOf(fd), books().home.accounts.map { it.id }.toSet())
+        assertTrue(books().home.accounts.isEmpty()) // the deposit is still pinned, and still has no card
     }
 
     @Test fun `account balances count booked entries only, and match the ledger`() = runBlocking {

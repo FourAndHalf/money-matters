@@ -268,7 +268,21 @@ Depth is quiet: modules sit on a hairline, never floating.
 - **No glows.** Buttons, chips and selected states are flat.
 - **Sheets & dialogs:** `surface-container-lowest` with shadow `0 24px 48px rgba(21,21,21,0.14)`. The scrim is `rgba(21,21,21,0.28)`.
 - **Frosted glass:** Allowed only on the navigation rail/bar and on sheets: 70–80% surface opacity with a 24px background blur. On Android below API 31 (no `RenderEffect`), fall back to a solid surface. Never put glass behind data.
-- **Motion:** 200–250ms standard easing for state changes. Numbers update in place without count-up animations.
+
+## Motion
+
+Motion shows where things come from and confirms what was done. It uses springs, so it can be interrupted, and it never blocks a tap. Tokens live in `MoneyMotion`; the building blocks are in `ui/components`.
+
+- **Opening a page** (`EntranceHost`, `riseIn`): modules rise 22dp and fade in, 38ms apart, for at most nine modules. A main tab plays this once; coming back to it, or scrolling, never replays it. Overlapping content such as the card stack fades as one picture.
+- **Figures** (`RollingText`, through `MoneyText`): digits roll like an odometer, up for a rise and down for a fall, and only the places that changed. A figure never counts through amounts that aren't true, and TalkBack reads the real amount at once.
+- **Charts** draw themselves in once, the first time they are seen.
+- **Opening from a button** (`CircularReveal`): pages opened by the + button grow out of it as an ink circle and close back into it, while the page behind recedes.
+- **Opening from a row** (`sharedContainer`): a transaction row grows into its page's hero, and back.
+- **Moving selections** (`animateThumb`): the bottom-bar pill and segmented thumb lead with one edge and trail with the other, so they stretch with speed.
+- **Press:** controls sink and spring back.
+- **Something is missing** (`shakeOn`): a short shake, a warning haptic and a line naming what to fill in.
+- **Done** (`ToastHost`): a dark pill drops from the top with a check that draws itself. It leaves after 2.6s, or on a swipe up.
+- **Reduced motion:** with the system's animations off, everything above is instant or a plain fade.
 
 ## Shapes
 
@@ -308,19 +322,17 @@ Generous, consistent rounding:
 - The hero module (the card carousel in the reference) becomes the **Leeway card** in this app: safe-to-spend as `metric-hero`, a daily-allowance line, days to payday, and a soft paper gradient (`#F9F8F4 → #ECE9E1`) as the one decorative surface on the screen.
 
 ### Account card stack (Samsung Wallet style)
-- A deck of physical-looking account cards (savings, credit card, cash, FD ladder, investments). The front card is full width at 200px tall with an `xl` radius.
+- A deck of physical-looking account cards, for **bank accounts, cash in hand and credit cards only**, in that order. Deposits, investments, loans and everything else are plain rows in their groups. The front card is full width at 200px tall with an `xl` radius.
 - **Cards behind it:** each sits 14px higher and 6% smaller, with only the top edge visible. At most two show; the rest are hidden.
 - **Swipe:** left brings the next card forward; right brings the previous one back. Tapping a peeking card brings it forward. Arrow keys work too.
-- **Drag feel:** the front card follows your finger with a slight rotation (`dx / 22` degrees). Past a 70px threshold it flies out and tucks to the back of the deck (450ms ease-out).
+- **Drag feel:** the front card follows your finger with a slight rotation (`dx / 22` degrees). Past a 70px threshold it flies out and tucks to the back of the deck (450ms ease-out). It tilts in 3D as it is dragged, and a soft sheen crosses it.
 - **Indicator:** a dots row (the active dot stretches into an 18px ink pill) and a `1 / 5` counter in the section header.
 - **Card finishes**, one per account type and never saturated:
-  - Pearl `#F8F7F3 → #E7E4DC`: savings
-  - Graphite `#36363A → #1E1E20` with white text: credit cards
-  - Silver `#EEEEF1 → #D6D6DB`: cash
-  - Champagne `#F1EBDD → #D9CCAE`: FDs and the emergency fund
-  - Smoke `#E2E2E6 → #C4C4CA`: investments
+  - Graphite `#36363A → #1E1E20` with white text: bank accounts
+  - Champagne `#F1EBDD → #D9CCAE`: cash in hand
+  - Pearl `#F8F7F3 → #E7E4DC`: credit cards
 - **Card content:** type and name at the top, the headline amount (`metric-card` at 22px) in the middle, and the masked number with one status fact at the bottom (e.g. "Due 28 Oct").
-- **Context panel:** directly below the stack. It switches with the front card and shows that account's key facts, a mini visual (utilisation gauge for cards, maturity list for FDs) and one action pill.
+- **Context panel:** directly below the stack. It switches with the front card and shows that account's key facts, a mini visual (utilisation gauge for credit cards) and one action pill.
 
 ### Navigation list rows (settings, quick actions)
 - 56px row with a 36px circular icon chip (white fill, 1px border), a `body-md` label, and an optional trailing value or chevron.
@@ -357,7 +369,7 @@ Generous, consistent rounding:
 - **Semantic color in charts** is limited to deltas, the over-budget part of a bar (negative), and the goal-reached marker (champagne).
 
 ### Navigation
-- **Phone:** a floating bottom bar on the module surface with a 1px `outline` hairline (faint shadow in light theme only). Five items: Home · Transactions · Accounts · Invest · More. The active item is ink, at 600, on a soft `surfaceHigh` track pill; inactive items are muted at 500. Choosing a view is structure, so the bar stays quiet. The Quick Add button is a 56px ink circle with an `onAnchor` `+`, floating bottom-right just above the bar.
+- **Phone:** a floating bottom bar on the module surface with a 1px `outline` hairline (faint shadow in light theme only). Five items: Home · Transactions · Accounts · Invest · More. The active item is ink, at 600, on a soft `surfaceHigh` track pill; inactive items are muted at 500. Choosing a view is structure, so the bar stays quiet. The Quick Add button is a 56px ink circle with an `onAnchor` `+`, floating bottom-right just above the bar. Where it adds something other than a transaction it widens into a pill that says what ("Account", "Investment").
 - **Tablet:** the tile-grid rail from the reference. Each tile is about 96px square with an `lg` radius and `surfaceLowest` fill; the selected tile is ink with `onAnchor` content. Secondary actions are listed below as navigation list rows.
 
 ## Application notes (Money Matters)

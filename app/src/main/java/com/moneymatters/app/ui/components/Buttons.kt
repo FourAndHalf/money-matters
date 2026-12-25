@@ -1,6 +1,12 @@
 package com.moneymatters.app.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -17,17 +23,22 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.moneymatters.app.ui.icons.MoneyIcons
+import com.moneymatters.app.ui.theme.MoneyMotion
 import com.moneymatters.app.ui.theme.MoneyTheme
 
 enum class PillStyle { Secondary, Primary, OnDark, Destructive }
@@ -68,7 +79,7 @@ fun Pill(
     val shape = MoneyTheme.shapes.full
     Row(
         modifier = modifier
-            .pressScale(interactionSource, pressedScale = 0.97f)
+            .pressScale(interactionSource, pressedScale = 0.95f)
             .height(height)
             .clip(shape)
             .background(bg)
@@ -116,7 +127,7 @@ fun CircleIconButton(
     val shape = MoneyTheme.shapes.full
     Box(
         modifier = modifier
-            .pressScale(interactionSource, pressedScale = 0.94f)
+            .pressScale(interactionSource, pressedScale = 0.88f)
             .size(size)
             .softShadow(shape, strength = 0.6f)
             .clip(shape)
@@ -164,9 +175,12 @@ fun ExpandButton(contentDescription: String, onClick: () -> Unit, modifier: Modi
     )
 }
 
-/** Quick Add: 56dp charcoal circle with a white plus. */
+/**
+ * Quick Add: 56dp charcoal circle with a white plus that turns into place. With a [label] it widens into a pill that
+ * says what the plus will add on this page.
+ */
 @Composable
-fun QuickAddFab(onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun QuickAddFab(onClick: () -> Unit, modifier: Modifier = Modifier, label: String? = null) {
     val c = MoneyTheme.colors
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
@@ -176,11 +190,17 @@ fun QuickAddFab(onClick: () -> Unit, modifier: Modifier = Modifier) {
         animationSpec = MoneyTheme.motion.snappyColor,
         label = "quickAddFabBg",
     )
+    val reducedMotion = MoneyTheme.reducedMotion
+    val turn = remember { Animatable(if (reducedMotion) 0f else -135f) }
+    LaunchedEffect(Unit) { turn.animateTo(0f, MoneyMotion.Bouncy) }
+    // Kept while the pill closes, so the word doesn't vanish before its space does.
+    var lastLabel by remember { mutableStateOf(label.orEmpty()) }
+    if (label != null) lastLabel = label
     val shape = MoneyTheme.shapes.full
-    Box(
+    Row(
         modifier = modifier
-            .pressScale(interactionSource, pressedScale = 0.94f)
-            .size(56.dp)
+            .pressScale(interactionSource, pressedScale = 0.88f)
+            .height(56.dp)
             .softShadow(shape, strength = 3f)
             .clip(shape)
             .background(bg)
@@ -194,8 +214,17 @@ fun QuickAddFab(onClick: () -> Unit, modifier: Modifier = Modifier) {
                     onClick()
                 },
             ),
-        contentAlignment = Alignment.Center,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(MoneyIcons.Plus, "Quick add", tint = c.onAnchor, modifier = Modifier.size(24.dp))
+        Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) {
+            Icon(MoneyIcons.Plus, "Quick add", tint = c.onAnchor, modifier = Modifier.size(24.dp).graphicsLayer { rotationZ = turn.value })
+        }
+        AnimatedVisibility(
+            visible = label != null,
+            enter = if (reducedMotion) fadeIn(MoneyMotion.reducedFade) else expandHorizontally(MoneyMotion.SnappyIntSize) + fadeIn(MoneyMotion.mediumFade),
+            exit = if (reducedMotion) fadeOut(MoneyMotion.reducedFade) else shrinkHorizontally(MoneyMotion.SnappyIntSize) + fadeOut(MoneyMotion.fastFade),
+        ) {
+            Text(lastLabel, style = MoneyTheme.type.labelRegular, color = c.onAnchor, maxLines = 1, softWrap = false, modifier = Modifier.padding(end = 20.dp))
+        }
     }
 }

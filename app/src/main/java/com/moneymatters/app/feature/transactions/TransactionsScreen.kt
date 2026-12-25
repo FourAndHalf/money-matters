@@ -8,6 +8,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,7 +40,6 @@ import com.moneymatters.app.core.money.formatInr
 import com.moneymatters.app.ui.components.ActivityCalendar
 import com.moneymatters.app.ui.components.GlyphChip
 import com.moneymatters.app.ui.components.InnerPanel
-import com.moneymatters.app.ui.components.PostingLineRow
 import com.moneymatters.app.ui.components.ListRow
 import com.moneymatters.app.ui.components.Module
 import com.moneymatters.app.ui.components.ModuleHeader
@@ -46,16 +47,18 @@ import com.moneymatters.app.ui.components.MoneyDropdownMenu
 import com.moneymatters.app.ui.components.MoneyDropdownMenuItem
 import com.moneymatters.app.ui.components.Pill
 import com.moneymatters.app.ui.components.PillStyle
+import com.moneymatters.app.ui.components.PostingLineRow
 import com.moneymatters.app.ui.components.RowDivider
 import com.moneymatters.app.ui.components.SearchField
 import com.moneymatters.app.ui.components.SegmentedControl
 import com.moneymatters.app.ui.components.StatusBadge
+import com.moneymatters.app.ui.components.TabHeader
 import com.moneymatters.app.ui.components.Tone
 import com.moneymatters.app.ui.components.TransactionRow
 import com.moneymatters.app.ui.components.amountText
+import com.moneymatters.app.ui.components.sharedContainer
 import com.moneymatters.app.ui.icons.MoneyIcons
 import com.moneymatters.app.ui.theme.MoneyMattersTheme
-import com.moneymatters.app.ui.components.TabHeader
 import com.moneymatters.app.ui.theme.MoneyTheme
 import java.time.LocalDate
 import java.time.YearMonth
@@ -80,10 +83,11 @@ fun TransactionsScreen(
 ) {
     val margin = MoneyTheme.spacing.margin
     val status = WindowInsets.statusBars.asPaddingValues()
-    var view by remember { mutableStateOf(TxnView.List) }
-    var query by remember { mutableStateOf("") }
-    var statusFilter by remember { mutableStateOf<TxnStatus?>(null) }
-    var accountFilter by remember { mutableStateOf<String?>(null) }
+    // Saved, so opening an entry and coming back finds the same view, search and filters.
+    var view by rememberSaveable { mutableStateOf(TxnView.List) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var statusFilter by rememberSaveable { mutableStateOf<TxnStatus?>(null) }
+    var accountFilter by rememberSaveable { mutableStateOf<String?>(null) }
     // Accountant mode (Settings) opens the Dr/Cr view and shows the selector; turning it off removes both.
     var mode by remember(accountantMode) { mutableStateOf(if (accountantMode) JournalMode.Accountant else JournalMode.Everyday) }
 
@@ -91,8 +95,8 @@ fun TransactionsScreen(
         state.filtered(TransactionFilters(query, statusFilter, accountFilter))
     }
     val latestMonth = remember(visibleGroups, today) { maxOf(YearMonth.from(today), visibleGroups.mapNotNull { it.date }.maxOrNull()?.let(YearMonth::from) ?: YearMonth.from(today)) }
-    var month by remember { mutableStateOf(YearMonth.from(visibleGroups.firstOrNull()?.date ?: today)) }
-    var selectedDay by remember { mutableStateOf<LocalDate?>(null) }
+    var month by rememberSaveable { mutableStateOf(YearMonth.from(visibleGroups.firstOrNull()?.date ?: today)) }
+    var selectedDay by rememberSaveable { mutableStateOf<LocalDate?>(null) }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -154,11 +158,11 @@ fun TransactionsScreen(
                     } else {
                         val forward = targetState.ordinal > initialState.ordinal
                         val enter = fadeIn(motion.mediumFade) + slideInHorizontally(motion.snappyIntOffset) { width ->
-                            val shift = (width * 0.04f).toInt()
+                            val shift = (width * 0.12f).toInt()
                             if (forward) shift else -shift
                         }
                         val exit = fadeOut(motion.fastFade) + slideOutHorizontally(motion.snappyIntOffset) { width ->
-                            val shift = (width * 0.04f).toInt()
+                            val shift = (width * 0.12f).toInt()
                             if (forward) -shift else shift
                         }
                         enter togetherWith exit
@@ -338,6 +342,7 @@ internal fun SummaryRow(txn: TransactionSummary, onOpenTransaction: (String) -> 
         amount = txn.amount,
         isTransfer = txn.isTransfer,
         onClick = { onOpenTransaction(txn.id) },
+        modifier = Modifier.sharedContainer("entry-${txn.id}").background(MoneyTheme.colors.surfaceLow), // solid while it flies over the list
         divider = divider,
         badge = txn.status.look()?.let { (text, tone, icon) -> { StatusBadge(text, tone, icon = icon) } },
     )

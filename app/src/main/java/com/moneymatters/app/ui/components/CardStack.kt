@@ -28,7 +28,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.dropShadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -51,8 +54,8 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.moneymatters.app.ui.theme.MoneyTheme
-import kotlinx.coroutines.launch
 import kotlin.math.abs
+import kotlinx.coroutines.launch
 
 private val PeekStep = 14.dp
 private const val ScaleStep = 0.06f
@@ -65,7 +68,9 @@ private val SwipeThreshold = 70.dp
  * - Cards behind the front sit [PeekStep] higher and 6% smaller; at most two show.
  * - Swipe left brings the next card forward, right brings the previous one back.
  * - Tapping the peeking edge brings that card forward; arrow keys and TalkBack actions work too.
- * - The front card follows the finger with a slight rotation (dx / 22 degrees) and interruptible
+ * - The deck fans out of the front card when it first appears.
+ * - The front card follows the finger with a slight rotation (dx / 22 degrees), turns away in depth while a
+ *   band of light crosses it, and has interruptible
  *   momentum springs so cards can be caught mid-flight.
  */
 @Composable
@@ -89,6 +94,7 @@ fun <T> CardStack(
     var widthPx by remember { mutableIntStateOf(0) }
     val front by rememberUpdatedState(frontIndex)
     val onChange by rememberUpdatedState(onFrontIndexChange)
+    val fan by rememberReveal(durationMillis = 700)
     val headroom = PeekStep * VisibleBehind + 2.dp
 
     fun next(initialVelocity: Float = 0f) {
@@ -237,19 +243,34 @@ fun <T> CardStack(
                     .height(cardHeight)
                     .graphicsLayer {
                         transformOrigin = TransformOrigin(0.5f, 0f)
-                        translationY = with(density) { offsetY.toPx() }
-                        scaleX = scale
-                        scaleY = scale
+                        translationY = with(density) { offsetY.toPx() } * fan
+                        scaleX = 1f - (1f - scale) * fan
+                        scaleY = scaleX
                         this.alpha = alpha
                         if (pos == 0) {
                             translationX = dragX.value
                             rotationZ = dragX.value / density.density / 22f
+                            if (!reducedMotion && size.width > 0f) {
+                                cameraDistance = 14f * density.density
+                                rotationY = (dragX.value / size.width).coerceIn(-1f, 1f) * 16f
+                            }
                         }
                     }
                     .dropShadow(shape, Shadow(radius = 30.dp, color = ShadowInk.copy(alpha = 0.16f), offset = DpOffset(0.dp, 12.dp)))
                     .clip(shape),
             ) {
                 card(item)
+                if (pos == 0 && !reducedMotion) {
+                    Box(
+                        Modifier.matchParentSize().drawBehind {
+                            val swing = (dragX.value / size.width).coerceIn(-1f, 1f)
+                            if (swing == 0f) return@drawBehind
+                            val x = size.width * (0.5f - swing)
+                            val light = Color.White.copy(alpha = (abs(swing) * 0.7f).coerceAtMost(0.28f))
+                            drawRect(Brush.linearGradient(listOf(Color.Transparent, light, Color.Transparent), Offset(x - size.width * 0.3f, 0f), Offset(x + size.width * 0.3f, size.height)))
+                        },
+                    )
+                }
                 // Cards further back read slightly dimmer, like the physical deck.
                 if (pos > 0) Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.035f * pos)))
             }
