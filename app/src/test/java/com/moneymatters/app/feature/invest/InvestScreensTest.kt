@@ -70,7 +70,7 @@ class InvestScreensTest {
     @Test fun `an empty portfolio points at the plus button`() {
         val empty = InvestState(emptyList(), 0.rupees, 0.rupees, 0.rupees, null, null, 0, emptyMap())
         compose.setContent { MoneyMattersTheme { InvestScreen(empty, onOpenHolding = {}) } }
-        compose.onNodeWithText("No stocks yet").assertIsDisplayed()
+        compose.onNodeWithText("Nothing invested yet").assertIsDisplayed()
         compose.onNodeWithText("Tap + to add a stock, a mutual fund or a fixed deposit.").assertIsDisplayed()
         compose.onNodeWithText("Import").assertDoesNotExist()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/invest_empty.png")
@@ -237,7 +237,7 @@ class InvestScreensTest {
         val withDeposit = state.copy(deposits = listOf(depositRow))
         var opened: String? = null
         compose.setContent { MoneyMattersTheme { InvestScreen(withDeposit, onOpenHolding = {}, onOpenDeposit = { opened = it }) } }
-        compose.onNodeWithText("Fixed deposits").assertIsDisplayed()
+        compose.onNodeWithText("Fixed deposits").performClick()
         compose.onNodeWithText("Matures in 21 days").assertIsDisplayed()
         compose.onNodeWithText("HDFC FD 1").performClick()
         assertEquals("d1", opened)
@@ -309,7 +309,8 @@ class InvestScreensTest {
         var added = false
         val withSip = state.copy(sips = listOf(sipRow, sipRow.copy(planId = "s2", fundName = "Index Fund", missedCount = 0, dueCount = 0)), hasFunds = true)
         compose.setContent { MoneyMattersTheme { InvestScreen(withSip, onOpenHolding = {}, onNewSip = { added = true }, onOpenSip = { opened = it }) } }
-        compose.onNodeWithText("SIPs").assertIsDisplayed()
+        compose.onNodeWithText("2 SIPs · 1 missed · 2 due").assertIsDisplayed() // says so while folded
+        compose.onNodeWithText("SIPs").performClick()
         compose.onNodeWithText("1 missed").assertIsDisplayed()
         compose.onNodeWithText("On track").assertIsDisplayed()
         compose.onNodeWithText("PPFAS Flexi Cap").performClick()
@@ -459,6 +460,7 @@ class InvestScreensTest {
                 InvestScreen(state.copy(analytics = analytics), onOpenHolding = {}, onNudgeTarget = { nudged += it })
             }
         }
+        compose.onNodeWithText("Allocation").performClick()
         compose.onNodeWithText("Equity target 60%").assertIsDisplayed()
         compose.onNodeWithText("Equity is 10.0 points above your 60% target").assertIsDisplayed()
         compose.onNodeWithText("62.0% of equity").assertIsDisplayed()
@@ -485,10 +487,10 @@ class InvestScreensTest {
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/invest_holding_chart.png")
     }
 
-    @Test fun `the portfolio shows the maturity ladder above the deposits`() {
+    @Test fun `the portfolio shows the maturity ladder`() {
         val ladder = listOf(MaturityRung("Matured", 1, 50_000.rupees, 0.5f), MaturityRung("Mar 2027", 2, 1_00_000.rupees, 1f))
         compose.setContent { MoneyMattersTheme { InvestScreen(state.copy(deposits = listOf(depositRow), ladder = ladder), onOpenHolding = {}) } }
-        compose.onNodeWithText("Maturity ladder").assertIsDisplayed()
+        compose.onNodeWithText("Maturity ladder").performClick()
         compose.onNodeWithText("3 deposits maturing, ₹1,50,000 in all").assertIsDisplayed()
         compose.onNodeWithText("Mar 2027").assertIsDisplayed()
         compose.onNodeWithText("2 deposits").assertIsDisplayed()

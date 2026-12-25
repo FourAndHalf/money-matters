@@ -1,8 +1,11 @@
 package com.moneymatters.app.feature.transactions
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
@@ -25,6 +28,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,11 +37,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.moneymatters.app.core.money.formatInr
 import com.moneymatters.app.ui.components.ActivityCalendar
+import com.moneymatters.app.ui.components.CircleIconButton
 import com.moneymatters.app.ui.components.GlyphChip
 import com.moneymatters.app.ui.components.InnerPanel
 import com.moneymatters.app.ui.components.ListRow
@@ -80,6 +87,8 @@ fun TransactionsScreen(
     contentPadding: PaddingValues = PaddingValues(),
     today: LocalDate = LocalDate.now(),
     accountantMode: Boolean = false,
+    request: TxnRequest? = null,
+    onRequestHandled: () -> Unit = {},
 ) {
     val margin = MoneyTheme.spacing.margin
     val status = WindowInsets.statusBars.asPaddingValues()
@@ -88,11 +97,21 @@ fun TransactionsScreen(
     var query by rememberSaveable { mutableStateOf("") }
     var statusFilter by rememberSaveable { mutableStateOf<TxnStatus?>(null) }
     var accountFilter by rememberSaveable { mutableStateOf<String?>(null) }
+    var uncategorizedOnly by rememberSaveable { mutableStateOf(false) }
+    var showFilters by rememberSaveable { mutableStateOf(false) }
+    val clearFilters = { statusFilter = null; accountFilter = null; uncategorizedOnly = false }
+    LaunchedEffect(request) {
+        if (request == null) return@LaunchedEffect
+        clearFilters()
+        view = TxnView.List; query = ""; statusFilter = request.status; uncategorizedOnly = request.uncategorized
+        onRequestHandled()
+    }
     // Accountant mode (Settings) opens the Dr/Cr view and shows the selector; turning it off removes both.
     var mode by remember(accountantMode) { mutableStateOf(if (accountantMode) JournalMode.Accountant else JournalMode.Everyday) }
 
-    val visibleGroups = remember(state, query, statusFilter, accountFilter) {
-        state.filtered(TransactionFilters(query, statusFilter, accountFilter))
+    val filters = TransactionFilters(query, statusFilter, accountFilter, uncategorizedOnly)
+    val visibleGroups = remember(state, query, statusFilter, accountFilter, uncategorizedOnly) {
+        state.filtered(filters)
     }
     val latestMonth = remember(visibleGroups, today) { maxOf(YearMonth.from(today), visibleGroups.mapNotNull { it.date }.maxOrNull()?.let(YearMonth::from) ?: YearMonth.from(today)) }
     var month by rememberSaveable { mutableStateOf(YearMonth.from(visibleGroups.firstOrNull()?.date ?: today)) }
@@ -117,25 +136,49 @@ fun TransactionsScreen(
         }
         item("search") {
             Column(Modifier.padding(horizontal = margin), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SearchField(query, { query = it })
-                StatusFilterRow(statusFilter) { statusFilter = it }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    AccountFilterPill(state.accounts, accountFilter) { accountFilter = it }
-                    // The Dr/Cr view only exists while Accountant mode is on in Settings; off, the list is the everyday one.
-                    if (accountantMode) SegmentedControl(
-                        options = listOf(JournalMode.Everyday, JournalMode.Accountant),
-                        selectedOption = mode,
-                        onSelect = { mode = it },
-                        label = { if (it == JournalMode.Everyday) "Everyday" else "Accountant" },
-                        modifier = Modifier.weight(1f),
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    SearchField(query, { query = it }, Modifier.weight(1f), placeholder = "Search")
+                    CircleIconButton(
+                        MoneyIcons.Filter, if (filters.count == 0) "Filters" else "Filters, ${filters.count} on", { showFilters = !showFilters },
+                        size = 52.dp, showDot = filters.count > 0,
                     )
                 }
+                val motion = MoneyTheme.motion
+                val reducedMotion = MoneyTheme.reducedMotion
+                AnimatedVisibility(
+                    visible = showFilters,
+                    enter = if (reducedMotion) fadeIn(motion.reducedFade) else expandVertically(motion.fluidIntSize) + fadeIn(motion.mediumFade),
+                    exit = if (reducedMotion) fadeOut(motion.reducedFade) else shrinkVertically(motion.fluidIntSize) + fadeOut(motion.fastFade),
+                    label = "filters",
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        StatusFilterRow(statusFilter) { statusFilter = it }
+                        AccountFilterPill(state.accounts, accountFilter) { accountFilter = it }
+                    }
+                }
+                // With the panel folded, what is on stays in sight and one tap from gone: a short list is never a mystery.
+                // "To categorize" has no control in the panel, so its chip always shows.
+                if (filters.count > 0 && (!showFilters || uncategorizedOnly)) {
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (uncategorizedOnly) ActiveFilter("To categorize") { uncategorizedOnly = false }
+                        if (!showFilters) statusFilter?.let { ActiveFilter(it.filterLabel()) { statusFilter = null } }
+                        if (!showFilters) accountFilter?.let { ActiveFilter(it) { accountFilter = null } }
+                        if (filters.count > 1) Pill("Clear all", clearFilters)
+                    }
+                }
+                // The Dr/Cr view only exists while Accountant mode is on in Settings; off, the list is the everyday one.
+                if (accountantMode) SegmentedControl(
+                    options = listOf(JournalMode.Everyday, JournalMode.Accountant),
+                    selectedOption = mode,
+                    onSelect = { mode = it },
+                    label = { if (it == JournalMode.Everyday) "Everyday" else "Accountant" },
+                )
             }
         }
-        if (state.uncategorizedCount > 0) {
+        if (state.uncategorizedCount > 0 && filters.count == 0 && query.isBlank()) {
             item("suspense") {
                 Column(Modifier.padding(horizontal = margin)) {
-                    SuspenseModule(state, onOpenTransaction)
+                    SuspenseModule(state, onOpenTransaction, onShowAll = { uncategorizedOnly = true })
                 }
             }
         }
@@ -234,16 +277,19 @@ private fun PeriodsModule(rows: List<PeriodRow>, title: String, label: (PeriodRo
     }
 }
 
+/** Enough of the inbox to act on without pushing the list itself off the page. */
+private const val INBOX_SHOWN = 3
+
+private fun TxnStatus.filterLabel() = if (this == TxnStatus.PriorPeriodAdjustment) "Prior-period" else name
+
+@Composable
+private fun ActiveFilter(label: String, onRemove: () -> Unit) {
+    Pill(label, onRemove, style = PillStyle.Primary, trailingIcon = MoneyIcons.Close, modifier = Modifier.semantics { contentDescription = "Remove filter: $label" })
+}
+
 @Composable
 private fun StatusFilterRow(selected: TxnStatus?, onSelect: (TxnStatus?) -> Unit) {
-    val options: List<Pair<String, TxnStatus?>> = listOf(
-        "All" to null,
-        "Draft" to TxnStatus.Draft,
-        "Posted" to TxnStatus.Posted,
-        "Reconciled" to TxnStatus.Reconciled,
-        "Locked" to TxnStatus.Locked,
-        "Prior-period" to TxnStatus.PriorPeriodAdjustment,
-    )
+    val options: List<Pair<String, TxnStatus?>> = listOf("All" to null) + TxnStatus.entries.map { it.filterLabel() to it }
     // Six pills are wider than a phone, so the row scrolls sideways rather than squeezing or cutting the last ones.
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         options.forEach { (label, value) ->
@@ -279,15 +325,16 @@ private fun AccountFilterPill(accounts: List<String>, selected: String?, onSelec
 }
 
 @Composable
-private fun SuspenseModule(state: TransactionsState, onOpenTransaction: (String) -> Unit) {
+private fun SuspenseModule(state: TransactionsState, onOpenTransaction: (String) -> Unit, onShowAll: () -> Unit) {
     val items = state.groups.flatMap { it.items }.filter { it.uncategorized }
+    val shown = items.take(INBOX_SHOWN)
     Module {
-        ModuleHeader("Suspense inbox", subtitle = "${items.size} to categorize", action = { Pill("Categorize all", {}) })
-        items.forEachIndexed { i, txn ->
+        ModuleHeader("To categorize", subtitle = "${items.size} ${if (items.size == 1) "entry has" else "entries have"} no category yet", action = if (items.size > shown.size) ({ Pill("Show all", onShowAll) }) else null)
+        shown.forEachIndexed { i, txn ->
             ListRow(
                 title = txn.payee,
                 subtitle = "${txn.accountName} · ${amountText(txn.amount)}",
-                divider = i < items.lastIndex,
+                divider = i < shown.lastIndex,
                 leading = { GlyphChip(text = txn.chip) },
                 trailing = { Pill("Categorize", { onOpenTransaction(txn.id) }) },
             )

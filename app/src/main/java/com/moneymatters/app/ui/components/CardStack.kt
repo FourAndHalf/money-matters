@@ -48,6 +48,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
@@ -81,6 +82,7 @@ fun <T> CardStack(
     cardLabel: (T) -> String,
     modifier: Modifier = Modifier,
     cardHeight: Dp = 200.dp,
+    onOpen: ((T) -> Unit)? = null,
     card: @Composable BoxScope.(T) -> Unit,
 ) {
     val n = items.size
@@ -94,6 +96,7 @@ fun <T> CardStack(
     var widthPx by remember { mutableIntStateOf(0) }
     val front by rememberUpdatedState(frontIndex)
     val onChange by rememberUpdatedState(onFrontIndexChange)
+    val openFront by rememberUpdatedState(onOpen?.let { open -> { open(items[frontIndex]) } })
     val fan by rememberReveal(durationMillis = 700)
     val headroom = PeekStep * VisibleBehind + 2.dp
 
@@ -158,6 +161,7 @@ fun <T> CardStack(
                     CustomAccessibilityAction("Next account") { next(); true },
                     CustomAccessibilityAction("Previous account") { prev(); true },
                 )
+                if (onOpen != null) onClick("Open") { onOpen(items[frontIndex]); true }
             }
             .focusable()
             .onKeyEvent {
@@ -165,12 +169,13 @@ fun <T> CardStack(
                 when (it.key) {
                     Key.DirectionRight -> { next(); true }
                     Key.DirectionLeft -> { prev(); true }
+                    Key.Enter -> openFront?.let { open -> open(); true } ?: false
                     else -> false
                 }
             }
             .pointerInput(n) {
-                // Only the strip above the front card belongs to the peeking card.
-                detectTapGestures { if (it.y < headroom.toPx()) next() }
+                // The strip above the front card belongs to the peeking card; the front card itself opens.
+                detectTapGestures { if (it.y < headroom.toPx() && n > 1) next() else openFront?.invoke() }
             }
             .pointerInput(n) {
                 val velocityTracker = VelocityTracker()

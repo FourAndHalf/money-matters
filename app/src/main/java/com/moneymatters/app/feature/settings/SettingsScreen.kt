@@ -39,6 +39,7 @@ import com.moneymatters.app.ui.components.FormField
 import com.moneymatters.app.ui.components.ListRow
 import com.moneymatters.app.ui.components.Module
 import com.moneymatters.app.ui.components.ModuleHeader
+import com.moneymatters.app.ui.components.NavRow
 import com.moneymatters.app.ui.components.Pill
 import com.moneymatters.app.ui.components.PillStyle
 import com.moneymatters.app.ui.components.Toggle
@@ -174,12 +175,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onClose: () -> Unit, modifier: 
 
 @Composable
 internal fun SettingsRow(title: String, subtitle: String, divider: Boolean = true, clickable: Boolean = true, onClick: () -> Unit = {}) {
-    ListRow(
-        title = title,
-        subtitle = subtitle,
-        divider = divider,
-        modifier = if (clickable) Modifier.clickable(onClick = onClick) else Modifier,
-    )
+    if (clickable) NavRow(title, onClick, subtitle = subtitle, divider = divider) else ListRow(title = title, subtitle = subtitle, divider = divider)
 }
 
 @Composable

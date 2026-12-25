@@ -12,8 +12,8 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import com.moneymatters.app.core.ledger.AccountKind
 import com.moneymatters.app.ui.theme.MoneyMattersTheme
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Rule
+import com.moneymatters.app.core.money.formatInr
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -65,9 +65,7 @@ class AccountsScreenTest {
         compose.onNodeWithText("Loans").performClick()
         compose.onAllNodesWithText("Car loan").onLast().performClick()
         assertEquals("car-loan", opened)
-        opened = null
-        compose.onAllNodesWithText("HDFC Bank").onLast().performClick()
-        assertNull(opened)
+        assertEquals(1, compose.onAllNodesWithText("HDFC Bank").fetchSemanticsNodes().size) // only its card is left; its row folded away
         compose.onNodeWithText("Loans").performClick()
         compose.onNodeWithText("Car loan").assertDoesNotExist()
     }
@@ -83,6 +81,16 @@ class AccountsScreenTest {
         compose.setContent { MoneyMattersTheme { AccountsScreen(state, onOpenAccount = {}) } }
         compose.onNodeWithContentDescription("Account cards", substring = true).assertDoesNotExist()
         compose.onNodeWithText("Loans").assertIsDisplayed()
+    }
+
+    @Test fun `every group shows its total while folded, and loans lead to their schedules`() {
+        var loans = false
+        compose.setContent { MoneyMattersTheme { AccountsScreen(SampleAccounts.state, onOpenAccount = {}, onOpenLoans = { loans = true }) } }
+        val owed = SampleAccounts.state.groups.single { it.title == "Loans" }.items.sumOf { it.balance.value }
+        compose.onNodeWithText("−" + com.moneymatters.app.core.money.Paise(owed).formatInr()).assertIsDisplayed()
+        compose.onNodeWithText("Loans").performClick()
+        compose.onNodeWithText("EMIs and schedules").performClick()
+        assertEquals(true, loans)
     }
 
     @Test fun `net worth is assets minus liabilities`() {

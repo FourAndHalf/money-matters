@@ -184,7 +184,8 @@
         <tr><td>Visual design</td><td>"Paper &amp; Ink" (<code>design/DESIGN.md</code>): warm paper or near-black canvas, white or graphite modules on a hairline, Geist for words and JetBrains Mono for figures only. No accent colour: the ink anchor carries emphasis, and colour still means only gain, loss, warning or a milestone.</td></tr>
         <tr><td>Account cards</td><td>Only bank accounts, cash in hand and credit cards get a card, in Accounts and on Home. Deposits, investments and loans are rows in their groups; one that was pinned stays pinned in the data but no longer shows on Home.</td></tr>
         <tr><td>Motion</td><td>Expressive, spring-based motion throughout (<code>design/DESIGN.md</code> → Motion): it can be interrupted, never blocks a tap, never shows an amount that isn't true, and falls back to instant changes or plain fades when the system's animations are off.</td></tr>
-        <tr><td>Home (Phase 1)</td><td>Simple Home from the ledger: net worth, month so far (from the month start day), drafts waiting, accounts, recent entries. The full dashboard replaces it in Phase 3.</td></tr>
+        <tr><td>Home (Phase 1)</td><td>Simple Home from the ledger: the month so far (from the month start day) leads, with net worth as one row into Accounts; then "Needs you", the pinned cards and recent entries. The full dashboard replaces it in Phase 3.</td></tr>
+        <tr><td>Arrangement</td><td>Each tab answers one question, has one hero, and explains each figure in one place (<code>design/DESIGN.md</code> → Arrangement). Anything waiting shows in one list on Home and nowhere else asks for attention: overdue EMIs and missed SIPs, those due soon (EMIs from 5 days ahead), budgets that are over, uncategorized entries, drafts, prices to review, broken recurring rules, a month ready to close. Each row opens the place that settles it.</td></tr>
       </table></div>
     </section>
 
@@ -462,13 +463,13 @@ Day 1   Dr  Assets:MF:PPFAS Flexi  (123.456 u @ ₹81.00)   10,000
       <h2>Navigation</h2>
       <div class="table-wrap"><table>
         <tr><th>Bottom tab</th><th>Contains</th></tr>
-        <tr><td>Home</td><td>Dashboard</td></tr>
+        <tr><td>Home</td><td>The month so far, what needs you, pinned cards, recent entries</td></tr>
         <tr><td>Transactions</td><td>List, calendar, monthly views, search</td></tr>
-        <tr><td>Accounts</td><td>Account tree, cards, loans, reconciliation</td></tr>
-        <tr><td>Invest</td><td>Portfolio, holdings, prices</td></tr>
-        <tr><td>More</td><td>Budgets, goals, reports, close, insights, tax, recurring, settings</td></tr>
+        <tr><td>Accounts</td><td>Net worth, cards, account groups with totals, loans, reconciliation</td></tr>
+        <tr><td>Invest</td><td>Portfolio, holdings, deposits, SIPs, allocation; prices, gains and markets as pages</td></tr>
+        <tr><td>More</td><td>Plan ahead (budgets, recurring, loans, goals) · Look back (reports, close, audit log, insights, tax) · App and data (settings, backup)</td></tr>
       </table></div>
-      <p>A floating <strong>+</strong> button on every tab opens Quick Add.</p>
+      <p>A floating <strong>+</strong> button on every tab opens Quick Add. Back returns to Home before it leaves the app.</p>
     </section>
 
     <!-- ============================================================ -->
@@ -516,7 +517,8 @@ Day 1   Dr  Assets:MF:PPFAS Flexi  (123.456 u @ ₹81.00)   10,000
         <h3>Quick Add / transaction entry <span class="id">P04</span> <span class="tag p1">Phase 1</span></h3>
         <ul>
           <li>Types: expense, income, transfer, card payment, investment buy/sell, dividend</li>
-          <li>Amount field on the system keyboard, with + − × ÷ chaining and a live result</li>
+          <li>Amount field on the system keyboard, with + − × ÷ chaining; the amount follows what is typed</li>
+          <li>Paid from (or received into) starts as the account last used for that kind of entry; card payment and investment kinds wait until there is an account for them</li>
           <li>Payee memory: typing "Swiggy" fills in category, account, payment method and need/want</li>
           <li>Fields: date (closed months blocked), account, category, payment method (UPI, card, net banking, cash), need/want/investment, planned/unplanned, note</li>
           <li>Templates for frequent entries</li>
@@ -539,9 +541,9 @@ Day 1   Dr  Assets:MF:PPFAS Flexi  (123.456 u @ ₹81.00)   10,000
         <h3>Transactions <span class="id">P06</span> <span class="tag p1">Phase 1–2</span></h3>
         <ul>
           <li>Views: daily list, calendar (daily totals), weekly, monthly, summary</li>
-          <li>Search and filters (account, category, payee, tag, status, amount, date)</li>
+          <li>Search, with filters behind one button (account, category, payee, tag, status, amount, date); active ones show as removable chips</li>
           <li>Status badges: draft / posted / reconciled / locked / prior-period adjustment</li>
-          <li>Suspense inbox: categorize uncategorized entries in bulk</li>
+          <li>To categorize: the first few entries without a category, with the rest one tap away; bulk categorizing comes later</li>
           <li>Accountant mode: Dr/Cr columns</li>
         </ul>
       </div>

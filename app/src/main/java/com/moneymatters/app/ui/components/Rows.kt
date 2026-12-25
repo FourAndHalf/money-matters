@@ -2,6 +2,7 @@ package com.moneymatters.app.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,13 +18,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.moneymatters.app.ui.icons.MoneyIcons
 import com.moneymatters.app.ui.theme.MoneyTheme
 
 /** Hairline divider used between rows inside a module. */
@@ -116,6 +120,35 @@ fun ListRow(
         }
         if (divider) RowDivider()
     }
+}
+
+/**
+ * A [ListRow] that opens another page. The chevron is what says so, everywhere: a row without one only informs.
+ * [trailing] (a badge, a figure) sits before it.
+ */
+@Composable
+fun NavRow(
+    title: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    icon: ImageVector? = null,
+    divider: Boolean = true,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    ListRow(
+        title = title,
+        subtitle = subtitle,
+        divider = divider,
+        modifier = modifier.clickable(role = Role.Button, onClickLabel = "Open $title", onClick = onClick),
+        leading = icon?.let { { GlyphChip(icon = it) } },
+        trailing = {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                trailing?.invoke()
+                Icon(MoneyIcons.ChevronDown, null, tint = MoneyTheme.colors.muted, modifier = Modifier.size(16.dp).rotate(-90f))
+            }
+        },
+    )
 }
 
 /** Right-aligned amount with an optional badge beneath (transaction and bill rows). */

@@ -54,7 +54,10 @@ import com.moneymatters.app.feature.books.BooksState
 import com.moneymatters.app.feature.budgets.BudgetsViewModel
 import com.moneymatters.app.feature.close.CloseScreen
 import com.moneymatters.app.feature.close.CloseViewModel
+import com.moneymatters.app.feature.dashboard.NeedsYouItem
+import com.moneymatters.app.feature.dashboard.NeedsYouTarget
 import com.moneymatters.app.feature.dashboard.HomeScreen
+import com.moneymatters.app.feature.dashboard.needsYouItems
 import com.moneymatters.app.feature.invest.ActionScreen
 import com.moneymatters.app.feature.invest.AddInvestmentScreen
 import com.moneymatters.app.feature.invest.AllotScreen
@@ -66,6 +69,7 @@ import com.moneymatters.app.feature.invest.GainsScreen
 import com.moneymatters.app.feature.invest.HoldingDetailScreen
 import com.moneymatters.app.feature.invest.HoldingEditScreen
 import com.moneymatters.app.feature.invest.InvestScreen
+import com.moneymatters.app.feature.invest.InvestState
 import com.moneymatters.app.feature.invest.InvestViewModel
 import com.moneymatters.app.feature.invest.PriceScreen
 import com.moneymatters.app.feature.invest.PricesScreen
@@ -84,11 +88,15 @@ import com.moneymatters.app.feature.reconcile.ReconcileViewModel
 import com.moneymatters.app.feature.recurring.RecurringViewModel
 import com.moneymatters.app.feature.reports.ReportsViewModel
 import com.moneymatters.app.feature.settings.MoreScreen
+import com.moneymatters.app.feature.settings.MoreSection
+import com.moneymatters.app.feature.settings.MoreSectionScreen
 import com.moneymatters.app.feature.settings.SettingsScreen
 import com.moneymatters.app.feature.settings.SettingsViewModel
 import com.moneymatters.app.feature.transactions.EditEntryScreen
 import com.moneymatters.app.feature.transactions.TransactionDetailScreen
 import com.moneymatters.app.feature.transactions.TransactionsScreen
+import com.moneymatters.app.feature.transactions.TransactionsState
+import com.moneymatters.app.feature.transactions.TxnRequest
 import com.moneymatters.app.feature.transactions.TxnStatus
 import com.moneymatters.app.feature.widget.LaunchTarget
 import com.moneymatters.app.ui.components.CircularReveal
@@ -103,6 +111,7 @@ import com.moneymatters.app.ui.components.ToastState
 import com.moneymatters.app.ui.icons.MoneyIcons
 import com.moneymatters.app.ui.theme.MoneyMotion
 import com.moneymatters.app.ui.theme.MoneyTheme
+import java.time.LocalDate
 
 private val Tabs = listOf(
     NavItem("Home", MoneyIcons.Home),
@@ -112,17 +121,17 @@ private val Tabs = listOf(
     NavItem("More", MoneyIcons.More),
 )
 
+private const val HOME_TAB = 0
 private const val TXNS_TAB = 1
 private const val ACCOUNTS_TAB = 2
 private const val INVEST_TAB = 3
-private const val MORE_TAB = 4
 
 private enum class InvestOverlay { Trade, Price, Dividend, Action, Allot, NewDeposit, CloseDeposit, NewSip, Add, EditHolding, EditDeposit, EditSip }
 
 /** [fromFab] pages open out of the + button and close back into it. */
 private sealed class AppRoute(val depth: Int, val isModal: Boolean = false, val fromFab: Boolean = false) {
     data object Tabs : AppRoute(depth = 0)
-    data object More : AppRoute(depth = 1)
+    data class More(val section: MoreSection) : AppRoute(depth = 1)
     data object Settings : AppRoute(depth = 1)
     data object Close : AppRoute(depth = 2)
     data class TransactionDetail(val id: String) : AppRoute(depth = 1)
@@ -158,8 +167,8 @@ fun MoneyMattersApp(books: BooksState, quickAdd: QuickAddViewModel, quickAddPref
     var openTransactionId by rememberSaveable { mutableStateOf<String?>(null) }
     var showQuickAdd by rememberSaveable { mutableStateOf(false) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
-    var showMore by rememberSaveable { mutableStateOf(false) }
-    var moreOnRecurring by rememberSaveable { mutableStateOf(false) }
+    var moreSection by rememberSaveable { mutableStateOf<MoreSection?>(null) }
+    var txnRequest by remember { mutableStateOf<TxnRequest?>(null) }
     var openHoldingId by rememberSaveable { mutableStateOf<String?>(null) }
     var openDepositId by rememberSaveable { mutableStateOf<String?>(null) }
     var openSipId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -175,7 +184,7 @@ fun MoneyMattersApp(books: BooksState, quickAdd: QuickAddViewModel, quickAddPref
     LaunchedEffect(launchTarget) {
         val target = launchTarget ?: return@LaunchedEffect
         openAccountId = null; openTransactionId = null; openHoldingId = null; openDepositId = null; openSipId = null
-        showSettings = false; showMore = false; showClose = false; showPrices = false; showGains = false; showMarkets = false; showAddAccount = false
+        showSettings = false; moreSection = null; showClose = false; showPrices = false; showGains = false; showMarkets = false; showAddAccount = false
         investOverlay = null
         when (target) {
             LaunchTarget.AddEntry -> showQuickAdd = true
@@ -232,7 +241,7 @@ fun MoneyMattersApp(books: BooksState, quickAdd: QuickAddViewModel, quickAddPref
             showQuickAdd -> AppRoute.QuickAdd
             showClose -> AppRoute.Close
             showSettings -> AppRoute.Settings
-            showMore -> AppRoute.More
+            moreSection != null -> AppRoute.More(moreSection!!)
             else -> AppRoute.Tabs
         }
 
@@ -519,7 +528,7 @@ fun MoneyMattersApp(books: BooksState, quickAdd: QuickAddViewModel, quickAddPref
                                 onBack = { openTransactionId = null },
                                 onEdit = { quickAdd.startEdit(txn.id) },
                                 onMakeRecurring = recurring?.let { r ->
-                                    { r.startFromTransaction(txn.id) { ok -> if (ok) { openTransactionId = null; moreOnRecurring = true; showMore = true } } }
+                                    { r.startFromTransaction(txn.id) { ok -> if (ok) { openTransactionId = null; moreSection = MoreSection.Recurring } } }
                                 },
                                 onDelete = if (txn.status == TxnStatus.Draft) {
                                     { quickAdd.deleteDraft(txn.id) { openTransactionId = null; toast.show("Draft deleted") } }
@@ -546,7 +555,7 @@ fun MoneyMattersApp(books: BooksState, quickAdd: QuickAddViewModel, quickAddPref
                                 onConfirmAll = closeModel::confirmAll,
                                 onReconcile = closeModel::reconcile,
                                 onPostInterest = closeModel::postInterest,
-                                onOpenPrices = { showClose = false; showMore = false; showSettings = false; tab = INVEST_TAB; showPrices = true },
+                                onOpenPrices = { showClose = false; moreSection = null; showSettings = false; tab = INVEST_TAB; showPrices = true },
                                 onClose = closeModel::closeMonth,
                                 onBookRecurring = closeModel::bookRecurring,
                                 onConfirmUnits = closeModel::confirmUnits,
@@ -557,11 +566,13 @@ fun MoneyMattersApp(books: BooksState, quickAdd: QuickAddViewModel, quickAddPref
                         BackHandler(enabled = isActive) { showSettings = false }
                         SettingsScreen(settings, onClose = { showSettings = false })
                     }
-                    AppRoute.More -> {
-                        BackHandler(enabled = isActive) { showMore = false; moreOnRecurring = false }
-                        MoreScreen(settings, onClose = { showMore = false; moreOnRecurring = false }, startOnRecurring = moreOnRecurring, onOpenClose = { showClose = true }, recurring = recurring, budgets = budgets, reports = reports, loans = loans)
+                    is AppRoute.More -> {
+                        BackHandler(enabled = isActive) { moreSection = null }
+                        MoreSectionScreen(activeRoute.section, settings, onBack = { moreSection = null }, recurring = recurring, budgets = budgets, reports = reports, loans = loans)
                     }
                     AppRoute.Tabs -> {
+                        // Back goes Home before it leaves the app, whichever tab you wandered to.
+                        BackHandler(enabled = isActive && tab != HOME_TAB) { tab = HOME_TAB }
                         AnimatedContent(
                             targetState = tab,
                             modifier = Modifier.fillMaxSize(),
@@ -590,7 +601,7 @@ fun MoneyMattersApp(books: BooksState, quickAdd: QuickAddViewModel, quickAddPref
                             tabStates.SaveableStateProvider("tab-$currentTab") {
                             EntranceHost {
                             when (currentTab) {
-                                0 -> HomeScreen(
+                                HOME_TAB -> HomeScreen(
                                     books.home,
                                     onOpenAccounts = { tab = ACCOUNTS_TAB },
                                     onOpenAccount = { id -> openAccountId = id },
@@ -599,6 +610,19 @@ fun MoneyMattersApp(books: BooksState, quickAdd: QuickAddViewModel, quickAddPref
                                     onOpenTransactions = { tab = TXNS_TAB },
                                     onOpenTransaction = { id -> openTransactionId = id },
                                     onOpenSettings = { showSettings = true },
+                                    attention = attention(transactions, loans, investState, budgets, recurring, closeModel),
+                                    onAttention = { target ->
+                                        when (target) {
+                                            is NeedsYouTarget.Loan -> { loans?.open(target.accountId); moreSection = MoreSection.Loans }
+                                            is NeedsYouTarget.Sip -> openSipId = target.planId
+                                            NeedsYouTarget.Budgets -> moreSection = MoreSection.Budgets
+                                            NeedsYouTarget.Uncategorized -> { txnRequest = TxnRequest(uncategorized = true); tab = TXNS_TAB }
+                                            NeedsYouTarget.Drafts -> { txnRequest = TxnRequest(status = TxnStatus.Draft); tab = TXNS_TAB }
+                                            NeedsYouTarget.Prices -> showPrices = true
+                                            NeedsYouTarget.Recurring -> moreSection = MoreSection.Recurring
+                                            NeedsYouTarget.Close -> showClose = true
+                                        }
+                                    },
                                     // Clears the floating bar and Quick Add.
                                     contentPadding = PaddingValues(bottom = 132.dp),
                                 )
@@ -607,11 +631,14 @@ fun MoneyMattersApp(books: BooksState, quickAdd: QuickAddViewModel, quickAddPref
                                     onOpenTransaction = { id -> openTransactionId = id },
                                     contentPadding = PaddingValues(bottom = 132.dp),
                                     accountantMode = settings.prefs.accountantMode,
+                                    request = txnRequest,
+                                    onRequestHandled = { txnRequest = null },
                                 )
                                 ACCOUNTS_TAB -> AccountsScreen(
                                     accounts,
                                     onOpenAccount = { id -> openAccountId = id },
                                     onEditCard = { settings.startEditCard(it.id, it.name, it.cardLimit, it.statementDay) },
+                                    onOpenLoans = loans?.let { { moreSection = MoreSection.Loans } },
                                     onTogglePin = { settings.setPinned(it.id, !it.isPinned) },
                                     contentPadding = PaddingValues(bottom = 132.dp),
                                 )
@@ -631,13 +658,18 @@ fun MoneyMattersApp(books: BooksState, quickAdd: QuickAddViewModel, quickAddPref
                                         contentPadding = PaddingValues(bottom = 132.dp),
                                     )
                                 }
-                                else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                    Text(
-                                        "${Tabs[currentTab].label} is not built yet",
-                                        style = MoneyTheme.type.bodyMd,
-                                        color = c.muted,
-                                    )
-                                }
+                                else -> MoreScreen(
+                                    onOpen = { moreSection = it },
+                                    onOpenClose = { showClose = true },
+                                    onOpenSettings = { showSettings = true },
+                                    contentPadding = PaddingValues(bottom = 132.dp),
+                                    available = buildSet {
+                                        if (budgets != null) add(MoreSection.Budgets)
+                                        if (recurring != null) add(MoreSection.Recurring)
+                                        if (loans != null) add(MoreSection.Loans)
+                                        if (reports != null) add(MoreSection.Reports)
+                                    },
+                                )
                             }
                             }
                             }
@@ -649,7 +681,7 @@ fun MoneyMattersApp(books: BooksState, quickAdd: QuickAddViewModel, quickAddPref
                                 .navigationBarsPadding()
                                 .padding(horizontal = 10.dp, vertical = 14.dp),
                         ) {
-                            MoneyBottomBar(Tabs, tab, onSelect = { if (it == MORE_TAB) showMore = true else tab = it })
+                            MoneyBottomBar(Tabs, tab, onSelect = { tab = it })
                         }
                     }
                 }
@@ -695,6 +727,20 @@ fun MoneyMattersApp(books: BooksState, quickAdd: QuickAddViewModel, quickAddPref
         }
 
         ToastHost(toast, Modifier.align(Alignment.TopCenter))
+    }
+}
+
+/** Gathers what is waiting across the app for Home. Collected only while Home shows, so nothing is worked out for no one. */
+@Composable
+private fun attention(
+    transactions: TransactionsState, loans: LoansViewModel?, invest: InvestState?, budgets: BudgetsViewModel?, recurring: RecurringViewModel?, close: CloseViewModel,
+): List<NeedsYouItem> {
+    val loansState = loans?.state?.collectAsState()?.value
+    val budgetsState = budgets?.state?.collectAsState()?.value
+    val rules = recurring?.rows?.collectAsState()?.value.orEmpty()
+    val period = close.state.collectAsState().value?.period
+    return remember(transactions, loansState, invest, budgetsState, rules, period) {
+        needsYouItems(LocalDate.now(), transactions, loansState, invest, budgetsState, rules, period)
     }
 }
 

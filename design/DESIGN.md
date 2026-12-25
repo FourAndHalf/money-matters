@@ -257,6 +257,19 @@ Two families, both OFL and bundled as font resources (400/500/600) so the app wo
 - **Rhythm:** List rows are 56px; compact rows 48px; touch targets at least 44 × 44px.
 - **Page header (`TabHeader`):** on every main tab, an optional small muted line (today's date, in `label-regular`) above the title in `headline-xl-mobile`. Action pills and icon buttons are aligned right.
 
+## Arrangement
+
+Every page is arranged by the same rules, so learning one teaches the rest.
+
+- **One question per tab.** Home: how is this month going, and does anything need me? Transactions: what happened? Accounts: what do I have and owe? Invest: how is my money growing? More: everything you visit now and then. A module that doesn't answer its tab's question belongs on another one.
+- **One hero per tab,** first on the page: the month on Home, net worth on Accounts, portfolio value on Invest. Transactions leads with its list.
+- **A figure is explained in one place.** Elsewhere it is a single row that leads there. Net worth is a card on Accounts and a row on Home.
+- **Act, then look, then look up.** After the hero comes whatever is waiting, then what you own or did, then analysis, then links to other pages.
+- **"Needs you" is the only place that asks for attention across the app.** Home lists what is waiting, late money first, and each row opens the exact place that settles it. With nothing waiting the module isn't there; there is no "all caught up" card.
+- **Fold what is optional, but say what is inside.** A folded section shows its total or status in its header ("₹3,00,000", "2 SIPs · 1 missed"). Filters fold behind one button, and those that are on show as removable chips.
+- **Don't offer what can't be finished.** A choice, a section or a page with nothing behind it is hidden until there is.
+- **A chevron means it opens a page** (`NavRow`). A row without one only informs or, in a list of entries or accounts, opens that item.
+
 ## Elevation & Depth
 
 Depth is quiet: modules sit on a hairline, never floating.
@@ -324,7 +337,7 @@ Generous, consistent rounding:
 ### Account card stack (Samsung Wallet style)
 - A deck of physical-looking account cards, for **bank accounts, cash in hand and credit cards only**, in that order. Deposits, investments, loans and everything else are plain rows in their groups. The front card is full width at 200px tall with an `xl` radius.
 - **Cards behind it:** each sits 14px higher and 6% smaller, with only the top edge visible. At most two show; the rest are hidden.
-- **Swipe:** left brings the next card forward; right brings the previous one back. Tapping a peeking card brings it forward. Arrow keys work too.
+- **Swipe:** left brings the next card forward; right brings the previous one back. Tapping a peeking card brings it forward; tapping the front card opens its ledger. Arrow keys work too.
 - **Drag feel:** the front card follows your finger with a slight rotation (`dx / 22` degrees). Past a 70px threshold it flies out and tucks to the back of the deck (450ms ease-out). It tilts in 3D as it is dragged, and a soft sheen crosses it.
 - **Indicator:** a dots row (the active dot stretches into an 18px ink pill) and a `1 / 5` counter in the section header.
 - **Card finishes**, one per account type and never saturated:
@@ -332,10 +345,10 @@ Generous, consistent rounding:
   - Champagne `#F1EBDD → #D9CCAE`: cash in hand
   - Pearl `#F8F7F3 → #E7E4DC`: credit cards
 - **Card content:** type and name at the top, the headline amount (`metric-card` at 22px) in the middle, and the masked number with one status fact at the bottom (e.g. "Due 28 Oct").
-- **Context panel:** directly below the stack. It switches with the front card and shows that account's key facts, a mini visual (utilisation gauge for credit cards) and one action pill.
+- **Context panel:** directly below the stack on Accounts, for credit cards only, because the other faces already say everything: a utilisation gauge, what is available, the statement day and one action pill. It folds away when another kind comes forward. Home has no panel.
 
 ### Navigation list rows (settings, quick actions)
-- 56px row with a 36px circular icon chip (white fill, 1px border), a `body-md` label, and an optional trailing value or chevron.
+- `NavRow`: a 56px row with an optional 36px circular icon chip (white fill, 1px border), a `body-md` label, an optional trailing value or badge, and always a chevron.
 - Rows are separated by 1px `divider` hairlines inset from the left by the icon width.
 
 ### Transaction rows
