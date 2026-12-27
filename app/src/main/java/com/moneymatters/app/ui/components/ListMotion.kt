@@ -7,6 +7,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.withInfiniteAnimationFrameMillis
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -40,6 +41,7 @@ import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.unit.dp
 import com.moneymatters.app.ui.theme.MoneyMotion
 import com.moneymatters.app.ui.theme.MoneyTheme
+import kotlin.math.ceil
 import kotlinx.coroutines.launch
 
 /** Unfolds while [value] is there. It keeps the last one while folding away, so it closes with its content still in it. */
@@ -78,6 +80,29 @@ fun rememberSlideAcross(): (forward: Boolean) -> ContentTransform {
 fun Modifier.clipHeight(): Modifier = drawWithContent {
     clipRect(left = -size.width, right = 2 * size.width) { this@drawWithContent.drawContent() }
 }
+
+/** Turns for as long as [active], then finishes the turn it is on instead of stopping askew. */
+@Composable
+fun Modifier.spinWhile(active: Boolean): Modifier {
+    if (MoneyTheme.reducedMotion) return this
+    val angle = remember { Animatable(0f) }
+    LaunchedEffect(active) {
+        if (active) {
+            var last = withInfiniteAnimationFrameMillis { it }
+            while (true) {
+                val now = withInfiniteAnimationFrameMillis { it }
+                angle.snapTo(angle.value + (now - last) * 360f / SPIN_MS)
+                last = now
+            }
+        } else if (angle.value % 360f != 0f) {
+            angle.animateTo(ceil(angle.value / 360f) * 360f, MoneyMotion.Snappy)
+            angle.snapTo(0f)
+        }
+    }
+    return graphicsLayer { rotationZ = angle.value }
+}
+
+private const val SPIN_MS = 900f
 
 /** Grows and shrinks to fit what is inside, instead of jumping. Nothing moves the first time it is laid out. */
 @Composable

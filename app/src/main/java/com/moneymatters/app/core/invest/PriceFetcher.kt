@@ -30,10 +30,12 @@ private fun readCapped(stream: java.io.InputStream, limit: Int): ByteArray {
 }
 
 private const val MAX_BYTES = 40 * 1024 * 1024
-private const val BROWSER_AGENT = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
+
+/** What the app calls itself. NSE, BSE and AMFI publish these files for anyone to download, so there is no browser to pretend to be. */
+private const val USER_AGENT = "MoneyMatters/1.0 (Android)"
 
 /**
- * Downloads with browser-like headers, a few retries with growing pauses on a flaky connection or a 5xx/429,
+ * Downloads under the app's own name, with a few retries with growing pauses on a flaky connection or a 5xx/429,
  * and a minimum gap between requests so a run never hammers a source (plan.html → "Downloads use ... retries with
  * backoff, and rate limiting"). A 404 or 403 is final: retrying won't make a moved file reappear.
  */
@@ -71,10 +73,8 @@ class HttpPriceFetcher(
         return try {
             connection.connectTimeout = timeoutMillis
             connection.readTimeout = timeoutMillis
-            connection.setRequestProperty("User-Agent", BROWSER_AGENT)
+            connection.setRequestProperty("User-Agent", USER_AGENT)
             connection.setRequestProperty("Accept", "*/*")
-            connection.setRequestProperty("Accept-Language", "en-IN,en;q=0.9")
-            if ("nseindia.com" in url) connection.setRequestProperty("Referer", "https://www.nseindia.com/")
             when (val code = connection.responseCode) {
                 200 -> {
                     val bytes = connection.inputStream.use { readCapped(it, MAX_BYTES) }

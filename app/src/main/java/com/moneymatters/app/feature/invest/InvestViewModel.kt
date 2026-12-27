@@ -5,17 +5,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.moneymatters.app.core.invest.AllocationPrefs
 import com.moneymatters.app.core.invest.CapitalGainsRules
 import com.moneymatters.app.core.invest.CorporateActionKind
+import com.moneymatters.app.core.invest.ExpectedAllotment
 import com.moneymatters.app.core.invest.FundClass
-import com.moneymatters.app.core.ledger.ClosedPeriodException
-import com.moneymatters.app.core.ledger.IllegalLifecycleTransitionException
-import com.moneymatters.app.feature.transactions.plainRupees
-import com.moneymatters.app.core.invest.InsufficientUnitsException
 import com.moneymatters.app.core.invest.Instrument
-import com.moneymatters.app.core.invest.LockedUnitsException
+import com.moneymatters.app.core.invest.InsufficientUnitsException
 import com.moneymatters.app.core.invest.InvestRepository
-import com.moneymatters.app.core.invest.AllocationPrefs
+import com.moneymatters.app.core.invest.LockedUnitsException
 import com.moneymatters.app.core.invest.PriceSourcePrefs
 import com.moneymatters.app.core.invest.PriceSources
 import com.moneymatters.app.core.invest.PriceStatus
@@ -26,9 +24,14 @@ import com.moneymatters.app.core.invest.formatUnits
 import com.moneymatters.app.core.ledger.AccountEntity
 import com.moneymatters.app.core.ledger.AccountKind
 import com.moneymatters.app.core.ledger.AccountType
+import com.moneymatters.app.core.ledger.ClosedPeriodException
+import com.moneymatters.app.core.ledger.IllegalLifecycleTransitionException
 import com.moneymatters.app.core.ledger.LedgerRepository
 import com.moneymatters.app.core.ledger.LedgerSnapshot
+import com.moneymatters.app.core.money.Paise
+import com.moneymatters.app.core.money.Units
 import com.moneymatters.app.core.money.impliedPrice
+import com.moneymatters.app.feature.transactions.plainRupees
 import java.time.LocalDate
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -158,19 +161,27 @@ class InvestViewModel(
     var sources by mutableStateOf(sourcePrefs?.sources() ?: PriceSources.Default)
         private set
 
-    /** Downloads prices now (the weekly job does the same on a schedule). Each source reports itself in the log. */
-    fun refreshPrices() {
+    /** Downloads prices now, whatever is already held. Each source reports itself in the log. */
+    fun refreshPrices() = download { isRefreshing = true; it.refresh() }
+
+    /** Catches up on opening the Invest tab, in case the background job hasn't run. Does nothing when prices are up to date. */
+    fun refreshPricesIfDue() = download { it.refreshIfDue(onStart = { isRefreshing = true }) }
+
+    private var downloading = false
+
+    private fun download(run: suspend (PriceUpdater) -> Unit) {
         val updater = priceUpdater ?: return
-        if (isRefreshing) return
+        if (downloading) return
+        downloading = true
         viewModelScope.launch {
-            isRefreshing = true
             try {
-                updater.refresh()
+                run(updater)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
                 error = "The price download stopped unexpectedly."
             } finally {
+                downloading = false
                 isRefreshing = false
             }
         }
@@ -333,7 +344,21 @@ class InvestViewModel(
 
     fun startAllot(pendingId: String) {
         allotForm = AllotForm(pendingId, today())
+        expectedAllotment = null
         error = null
+        viewModelScope.launch { expectedAllotment = readOrNull { invest.expectedAllotment(pendingId) } }
+    }
+
+    /** What the open order should have been allotted, from the NAV of its order date or the first one after it; null until that NAV is in. */
+    var expectedAllotment by mutableStateOf<ExpectedAllotment?>(null)
+        private set
+
+    private suspend fun <T> readOrNull(block: suspend () -> T?): T? = try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
     }
 
     fun saveAllot(onSaved: () -> Unit) {
@@ -521,6 +546,8 @@ class InvestViewModel(
             try {
                 val holding = invest.holdings().first { it.id == holdingId }
                 val accountName = ledger.snapshot().first().accounts.first { it.id == holding.accountId }.name
+                val old = invest.lotsHeldIn2018(holdingId)
+                val worth = old.firstOrNull { it.fmv2018Paise != null }?.let { impliedPrice(Units(it.units), Paise(it.fmv2018Paise!!)) }
                 holdingEditForm = HoldingEditForm(
                     holdingId = holding.id,
                     instrument = holding.instrument,
@@ -531,6 +558,9 @@ class InvestViewModel(
                     exitLoadDaysText = holding.exitLoadDays?.toString().orEmpty(),
                     couponText = holding.couponBps?.let { formatBps(it).removeSuffix("%") }.orEmpty(),
                     maturity = holding.maturityDate?.let(LocalDate::parse),
+                    etfClass = holding.fundClass,
+                    heldIn2018 = old.isNotEmpty(),
+                    fmv2018Text = worth?.let { java.math.BigDecimal.valueOf(it.tenThousandths, 4).stripTrailingZeros().toPlainString() }.orEmpty(),
                 )
                 onReady()
             } catch (e: CancellationException) {
@@ -548,7 +578,7 @@ class InvestViewModel(
             isSaving = true
             error = null
             try {
-                invest.updateHolding(form.holdingId, form.name, form.symbol, form.isin, form.fundClass, form.exitLoadDays, form.couponBps, form.maturity)
+                invest.updateHolding(form.holdingId, form.name, form.symbol, form.isin, if (form.instrument == Instrument.Stock) form.etfClass else form.fundClass, form.exitLoadDays, form.couponBps, form.maturity, form.fmv2018, clearFmv2018 = form.heldIn2018)
                 holdingEditForm = null
                 onSaved()
             } catch (e: CancellationException) {

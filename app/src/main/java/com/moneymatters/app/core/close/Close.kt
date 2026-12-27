@@ -3,7 +3,6 @@ package com.moneymatters.app.core.close
 import com.moneymatters.app.core.invest.HoldingEntity
 import com.moneymatters.app.core.invest.InvestSnapshot
 import com.moneymatters.app.core.invest.PriceStatus
-import com.moneymatters.app.core.invest.STALE_DAYS
 import com.moneymatters.app.core.invest.depositValuation
 import com.moneymatters.app.core.ledger.AccountType
 import com.moneymatters.app.core.ledger.ClosedPeriodEntity
@@ -85,6 +84,9 @@ data class ChecklistExtras(
 /** How long an order may wait In Transit at the end of a month before it counts as stale. */
 const val STALE_IN_TRANSIT_DAYS = 7L
 
+/** How near the month's end a price must be to close on. Wider than the everyday limit, so months priced once a week can still be closed. */
+const val MONTH_END_PRICE_DAYS = 8L
+
 /** A real-world account the investor confirms against their statement before the month closes. */
 data class BalanceLine(val accountId: String, val name: String, val balance: Paise)
 
@@ -133,7 +135,7 @@ private fun heldWithPrice(ledger: LedgerSnapshot, invest: InvestSnapshot, end: L
 }
 
 private fun isUsable(price: com.moneymatters.app.core.invest.PriceEntity?, end: LocalDate) =
-    price != null && (price.status == PriceStatus.Verified || price.status == PriceStatus.Manual) && !LocalDate.parse(price.date).isBefore(end.minusDays(STALE_DAYS))
+    price != null && (price.status == PriceStatus.Verified || price.status == PriceStatus.Manual) && !LocalDate.parse(price.date).isBefore(end.minusDays(MONTH_END_PRICE_DAYS))
 
 /**
  * The close checklist for [period], live from the same snapshots as the rest of the app (plan.html → P17).
@@ -187,7 +189,7 @@ fun buildChecklist(ledger: LedgerSnapshot, invest: InvestSnapshot, period: Perio
         "Holdings priced", unpriced.isEmpty(),
         when {
             held.isEmpty() -> "No holdings"
-            unpriced.isEmpty() -> "${held.size} ${if (held.size == 1) "holding has" else "holdings have"} a verified or confirmed price from the last ${STALE_DAYS} days of the month"
+            unpriced.isEmpty() -> "${held.size} ${if (held.size == 1) "holding has" else "holdings have"} a verified or confirmed price from the last $MONTH_END_PRICE_DAYS days of the month"
             else -> "${unpriced.size} of ${held.size} need a verified or confirmed price"
         },
         if (unpriced.isEmpty()) CheckFix.None else CheckFix.Prices,

@@ -128,6 +128,8 @@ fun CircleIconButton(
     size: Dp = 44.dp,
     iconSize: Dp = 20.dp,
     showDot: Boolean = false,
+    /** For moving the icon inside its circle, e.g. [spinWhile]. */
+    iconModifier: Modifier = Modifier,
 ) {
     val c = MoneyTheme.colors
     val interactionSource = remember { MutableInteractionSource() }
@@ -159,7 +161,7 @@ fun CircleIconButton(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription, tint = c.ink, modifier = Modifier.size(iconSize))
+        Icon(icon, contentDescription, tint = c.ink, modifier = iconModifier.size(iconSize))
         if (showDot) {
             Box(
                 Modifier

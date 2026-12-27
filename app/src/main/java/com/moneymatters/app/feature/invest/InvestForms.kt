@@ -168,9 +168,21 @@ data class HoldingEditForm(
     val exitLoadDaysText: String = "",
     val couponText: String = "",
     val maturity: LocalDate? = null,
+    /** What an exchange-traded fund held like a stock invests in; null for a share. */
+    val etfClass: FundClass? = null,
+    /** Some of it has been held since before February 2018, so its value then matters to tax. */
+    val heldIn2018: Boolean = false,
+    val fmv2018Text: String = "",
 ) {
+    /** Only equity had its earlier gains let off, so only equity is asked for its price then. */
+    val asksFor2018Price: Boolean get() = heldIn2018 && (if (instrument == Instrument.Stock) etfClass else fundClass) in EQUITY_CLASSES
+    val fmv2018: UnitPrice? get() = parseUnitPrice(fmv2018Text)?.takeIf { it.tenThousandths > 0 }
     val couponBps: Int? get() = percentToBps(couponText)
     val exitLoadDays: Int? get() = exitLoadDaysText.trim().toIntOrNull()?.takeIf { it > 0 }
     val canSave: Boolean
-        get() = (name.isNotBlank() || symbol.isNotBlank()) && (couponText.isBlank() || couponBps != null) && (exitLoadDaysText.isBlank() || exitLoadDays != null)
+        get() = (name.isNotBlank() || symbol.isNotBlank()) && (couponText.isBlank() || couponBps != null) && (exitLoadDaysText.isBlank() || exitLoadDays != null) &&
+            (fmv2018Text.isBlank() || fmv2018 != null)
 }
+
+/** What is taxed as equity; null is a share. */
+private val EQUITY_CLASSES = setOf(null, FundClass.Equity, FundClass.Elss, FundClass.EquityHybrid)

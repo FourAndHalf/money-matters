@@ -154,6 +154,26 @@ class InvestEditDeleteTest {
         assertNotNull(a)
     }
 
+    @Test fun `the 31 January 2018 price is kept on old lots only, follows a split, and can be cleared`() = runBlocking {
+        val shipped = InvestRepository(db, ledger, CapitalGainsRules.parse(java.io.File("src/main/assets/tax/capital_gains.json").readText()))
+        val h = shipped.findOrCreateHolding(Instrument.Stock, "TCS", name = "TCS")
+        shipped.buy(h, LocalDate.of(2016, 1, 10), Units.whole(10), UnitPrice.rupees(100), 1_000.rupees, bank, "Buy TCS")
+        shipped.buy(h, LocalDate.of(2019, 1, 10), Units.whole(4), UnitPrice.rupees(100), 400.rupees, bank, "Buy TCS")
+        assertEquals(listOf("2016-01-10"), shipped.lotsHeldIn2018(h).map { it.acquiredOn })
+        shipped.updateHolding(h, "TCS", "TCS", null, null, null, fmv2018 = UnitPrice.rupees(300), clearFmv2018 = true)
+        assertEquals(mapOf("2016-01-10" to 3_000_00L, "2019-01-10" to null), db.investDao().lotsForHolding(h).associate { it.acquiredOn to it.fmv2018Paise })
+
+        // Two sold, then a 1:5 split: the eight left become forty, still worth what eight were.
+        shipped.sell(h, LocalDate.of(2025, 1, 10), Units.whole(2), UnitPrice.rupees(500), 1_000.rupees, bank, "Sell TCS")
+        shipped.applyCorporateAction(h, RestateKind.Split, Units.whole(5), LocalDate.of(2025, 2, 1))
+        val old = shipped.lotsHeldIn2018(h).single()
+        assertEquals(Units.whole(40).micro, old.units)
+        assertEquals(2_400_00L, old.fmv2018Paise)
+
+        shipped.updateHolding(h, "TCS", "TCS", null, null, null, clearFmv2018 = true)
+        assertEquals(null, shipped.lotsHeldIn2018(h).single().fmv2018Paise)
+    }
+
     @Test fun `a deposit's terms and its principal can be edited until interest is booked, and it can be deleted`() = runBlocking {
         val acct = invest.openDeposit("SBI FD", 1_00_000.rupees, 700, Compounding.Quarterly, today.minusMonths(2), today.plusMonths(10), bank)
         invest.updateDeposit(acct, "SBI FD 1", 1_50_000.rupees, 725, Compounding.Monthly, today.minusMonths(3), today.plusMonths(12), true, 100)

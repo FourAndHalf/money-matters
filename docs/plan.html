@@ -149,7 +149,7 @@
         <div class="card"><h4>True double-entry</h4><ul><li>Every transaction balances (debits = credits)</li><li>Real balance sheet, income statement, cash flow, trial balance</li></ul></div>
         <div class="card"><h4>Accountability</h4><ul><li>Lock on reconcile, explicit month-end close</li><li>Decision tags, impact prompt, weekly regret review</li></ul></div>
         <div class="card"><h4>Leeway &amp; runway</h4><ul><li>Safe-to-spend and daily allowance until payday</li><li>Runway ladder: cash → +FDs → +markets (stress-tested)</li></ul></div>
-        <div class="card"><h4>Investments</h4><ul><li>Stocks, mutual funds, FDs with lots and FIFO</li><li>Weekly prices, explicit download-status flags</li></ul></div>
+        <div class="card"><h4>Investments</h4><ul><li>Stocks, mutual funds, FDs with lots and FIFO</li><li>Daily prices, explicit download-status flags</li></ul></div>
         <div class="card"><h4>Indian tax</h4><ul><li>Income-tax Act 2025, tax year Apr–Mar</li><li>Rules stored as data per tax year</li></ul></div>
         <div class="card"><h4>Insights</h4><ul><li>Rules engine computes on device</li><li>AI writes the weekly summary from aggregates only</li></ul></div>
       </div>
@@ -170,7 +170,7 @@
         <tr><td>Investments</td><td>Stocks, mutual funds (lump sum and SIP) and FDs only. Build order: stocks, then MFs, then FDs, then SIPs</td></tr>
         <tr><td>Net worth basis</td><td>Market value: holdings count at their latest price (with its status badge), while the ledger itself keeps cost until the month-end revaluation entry. EPF is tracked as an account but kept out of net worth</td></tr>
         <tr><td>Unrealized gains</td><td>Posted to <code>Equity:Unrealized Gains</code>, so they never touch the income statement</td></tr>
-        <tr><td>Prices</td><td>Weekly. AMFI (MF) and NSE (stocks) downloaded automatically; manual fallback; every price carries a status badge.</td></tr>
+        <tr><td>Prices</td><td>Daily. AMFI (MF) and NSE (stocks and listed bonds, with BSE standing by) downloaded automatically; manual fallback; every price carries a status badge.</td></tr>
         <tr><td>Runway stress drops</td><td>Equity MF 30%, stocks 40%, cash/FD 0% (editable)</td></tr>
         <tr><td>Emergency fund</td><td>₹5,00,000, checked against 9 × essential monthly spend</td></tr>
         <tr><td>Wealth goal</td><td>₹1 Crore invested by age 30 (20 Nov 2029)</td></tr>
@@ -196,7 +196,7 @@
         <tr><th>Layer</th><th>Choice</th><th>Why</th></tr>
         <tr><td>Language / UI</td><td>Kotlin + Jetpack Compose</td><td>Native; full access to SMS and notifications for later automation</td></tr>
         <tr><td>Database</td><td>Room (SQLite) + SQLCipher</td><td>Encrypted, offline, relational; immutability enforced with SQL triggers</td></tr>
-        <tr><td>Background</td><td>WorkManager</td><td>Recurring entries, reminders, weekly price download, insight runs, auto-backup</td></tr>
+        <tr><td>Background</td><td>WorkManager</td><td>Recurring entries, reminders, price download morning and evening, insight runs, auto-backup</td></tr>
         <tr><td>Security</td><td>BiometricPrompt + Android Keystore</td><td>Fingerprint lock; keys stay in hardware</td></tr>
         <tr><td>Backup</td><td>Encrypted export to file / Google Drive</td><td>No server required</td></tr>
         <tr><td>Export</td><td>CSV, Excel, PDF reports, Beancount</td><td>Portable, future-proof books</td></tr>
@@ -324,7 +324,7 @@ Daily allowance = Safe to spend ÷ days until next payday</code></pre>
       <ul>
         <li><strong>Holdings are asset accounts with a commodity</strong> (units). Postings carry the quantity, unit price and rupee amount.</li>
         <li><strong>Every purchase is a lot</strong> (date, units, cost including stamp duty and brokerage, lock-in date, 31 Jan 2018 value for grandfathering). Sales use lots FIFO.</li>
-        <li><strong>Book value</strong> (cost) lives in the ledger. <strong>Market value</strong> comes from weekly prices. Net worth on Home and Accounts uses market value (cost for any holding with no price yet), labelled "as of last price". The official revaluation entry is still posted once a month at close.</li>
+        <li><strong>Book value</strong> (cost) lives in the ledger. <strong>Market value</strong> comes from daily prices. Net worth on Home and Accounts uses market value (cost for any holding with no price yet), labelled "as of last price". The official revaluation entry is still posted once a month at close.</li>
         <li><strong>Trade entry:</strong> one net rupee amount per trade (brokerage, STT and stamp duty are not itemised).</li>
         <li><strong>EPF</strong> is an asset account flagged "not in net worth"; it is shown in its own group and excluded from net worth, the wealth goal and runway.</li>
         <li><strong>Investing is not spending.</strong> Savings rate and investment rate are reported separately.</li>
@@ -361,10 +361,10 @@ Day 1   Dr  Assets:MF:PPFAS Flexi  (123.456 u @ ₹81.00)   10,000
       <h2>Prices</h2>
       <ul>
         <li><strong>Mutual funds:</strong> AMFI's public daily NAV file (semicolon-separated: scheme code, ISINs, name, NAV, date). Wound-up schemes sit in the file frozen at their last NAV, so the <em>row date</em> is always checked.</li>
-        <li><strong>Stocks:</strong> NSE's public end-of-day price file (UDiFF format). One file covers every stock, so it's one download a week. NSE has moved this file before (July 2024) and is changing distribution again in 2026, so the source URL is a <strong>setting</strong>. Downloads use browser-like headers, retries with backoff, and rate limiting.</li>
+        <li><strong>Stocks:</strong> NSE's public end-of-day price file (UDiFF format). One file a day covers every stock and listed bond. NSE has moved this file before (July 2024), so the source URL is a <strong>setting</strong>. What NSE has no price for is looked up in BSE's file of the same format. Requests carry the app's own name, and a source that has just answered isn't asked again for three hours.</li>
         <li><strong>FDs:</strong> no price needed. Value is calculated from the rate and compounding.</li>
         <li><strong>Matching by ISIN</strong>, never by name. A stock saved without an ISIN is matched on its exchange symbol instead (series EQ first); a fund with no ISIN can't be matched and is listed as such in the download log.</li>
-        <li><strong>Schedule:</strong> Saturday morning, for the last trading day (NSE holiday calendar aware).</li>
+        <li><strong>Schedule:</strong> every evening and morning, and on opening Invest if a price is behind.</li>
       </ul>
       <h3>Price status badges</h3>
       <div class="table-wrap"><table>
@@ -384,7 +384,7 @@ Day 1   Dr  Assets:MF:PPFAS Flexi  (123.456 u @ ₹81.00)   10,000
       <h2>Markets: watchlist, screener, mood, alerts</h2>
       <p>Inspired by Tickertape's six headline tools, built only from data the app can get for free. Nothing is mocked: a measure without enough history says so, and the missing feeds are named.</p>
       <ul>
-        <li><strong>Price history:</strong> the same NSE end-of-day file as the weekly price download, but kept for every EQ/BE/BZ stock (open, high, low, close, previous close, volume) for about a year. "Update" fetches missing days; "Fill gaps (a year)" backfills. A 404 day is a holiday and is skipped; any other failure stops the run and keeps what was stored. A nightly job (19:00) tops it up and runs alerts once there are rules or history.</li>
+        <li><strong>Price history:</strong> the same NSE end-of-day file as the daily price download, but kept for every EQ/BE/BZ stock (open, high, low, close, previous close, volume) for about a year. "Update" fetches missing days; "Fill gaps (a year)" backfills. A 404 day is a holiday and is skipped; any other failure stops the run and keeps what was stored. A nightly job (19:00) tops it up and runs alerts once there are rules or history.</li>
         <li><strong>Watchlist and alerts:</strong> stocks you follow without owning. Rules: price above/below, one-day move, 50-day average cross, 52-week high/low, RSI over 70 or under 30, volume over twice the 1-month average. A rule fires only when its condition turns from false to true, and a new rule remembers whether it already holds, so nothing fires on creation. Fired alerts are always listed in the app; a notification is sent too if the permission is granted.</li>
         <li><strong>Screener:</strong> 13 price and volume measures, conditions combined with AND, five preset screens, and saved screens.</li>
         <li><strong>Scorecard:</strong> 0 to 10 for performance, trend, entry point and liquidity, ranked against <em>all</em> NSE stocks (no sector data offline, so the peer group is the whole market). Red flags come from the NSE series (BE/BZ), a sharp one-day fall, distance below the 200-day average or the 52-week high, and thin trading.</li>
@@ -438,7 +438,7 @@ Day 1   Dr  Assets:MF:PPFAS Flexi  (123.456 u @ ₹81.00)   10,000
         <li><strong>Freelance:</strong> gross receipts, presumptive taxation (old 44ADA, 50% deemed profit) vs actual expenses, and TDS deducted by clients as a receivable.</li>
         <li><strong>Advance tax:</strong> required once liability after TDS exceeds ₹10,000. Reminders on 15 Jun, 15 Sep, 15 Dec and 15 Mar (15 / 45 / 75 / 100%).</li>
         <li><strong>Deductions:</strong> progress against limits, flagged by whether each counts under your chosen regime.</li>
-        <li><strong>Capital gains:</strong> per lot. Short- vs long-term by holding period (12 months listed equity, 24 others), ₹1.25L equity LTCG exemption tracker, gains-harvesting nudge in Feb/Mar, losses carried forward up to 8 years.</li>
+        <li><strong>Capital gains:</strong> per lot. Short- vs long-term by holding period (12 months listed, 24 others), each sale at the rate of its day, 31 January 2018 values for older equity, ₹1.25L equity LTCG exemption tracker, gains-harvesting nudge in Feb/Mar, losses carried forward up to 8 years.</li>
         <li><strong>FD interest:</strong> taxed on accrual, with TDS credit.</li>
         <li><strong>GST alert</strong> as freelance receipts approach ₹20L.</li>
         <li><strong>Year-end pack</strong> to cross-check against Form 16, AIS and 26AS.</li>
@@ -633,8 +633,8 @@ Day 1   Dr  Assets:MF:PPFAS Flexi  (123.456 u @ ₹81.00)   10,000
       <div class="page">
         <h3>Prices <span class="id">P15</span> <span class="tag">Phase 2</span></h3>
         <ul>
-          <li>Status bar per source (NSE, AMFI): health, last success, failure reason, Retry, Change source URL</li>
-          <li>Weekly snapshot table: holding, ISIN, price, date, source, status badge</li>
+          <li>Status bar per source (NSE, BSE, AMFI): health, last success, failure reason, Retry, Change source URL</li>
+          <li>Snapshot table: holding, ISIN, price, date, source, status badge</li>
           <li>Manual price entry and confirmation; resolve mismatch / stale / suspicious</li>
           <li>Download log (every attempt, HTTP status, rows matched)</li>
         </ul>
@@ -721,7 +721,7 @@ Day 1   Dr  Assets:MF:PPFAS Flexi  (123.456 u @ ₹81.00)   10,000
       <div class="table-wrap"><table>
         <tr><th>Phase</th><th>Scope</th><th>Pages</th></tr>
         <tr><td>1. Ledger core</td><td>Account tree, balanced journal, lifecycle, audit log, quick entry, payee memory, biometric lock, encrypted backup</td><td>P01, P02, P04, P06, P07, P08, P09, P21, simple P03</td></tr>
-        <tr><td>2. Parity + investments</td><td>Cards, EMIs, recurring, budgets, calendar, stats, reconciliation, month-end close &amp; reports, stocks/MFs/FDs, weekly prices</td><td>P10–P15, P17, P18</td></tr>
+        <tr><td>2. Parity + investments</td><td>Cards, EMIs, recurring, budgets, calendar, stats, reconciliation, month-end close &amp; reports, stocks/MFs/FDs, daily prices</td><td>P10–P15, P17, P18</td></tr>
         <tr><td>3. Your additions</td><td>Leeway, runway ladder, impact prompt, goals, sinking funds, income buffer, tax</td><td>P03 (full), P05, P16, P20</td></tr>
         <tr><td>4. Intelligence</td><td>Rules engine, alerts, AI weekly summary, weekly review</td><td>P19</td></tr>
         <tr><td>5. Automation</td><td>Statement and CAS import, then SMS / notification parsing</td><td>Import flows</td></tr>
@@ -734,7 +734,7 @@ Day 1   Dr  Assets:MF:PPFAS Flexi  (123.456 u @ ₹81.00)   10,000
       <ul>
         <li><strong>Monthly investable amount <em>X</em>:</strong> to be measured from 2–3 months of tracked data.</li>
         <li><strong>Trading:</strong> intraday / F&amp;O is out of scope for now (it's taxed as business income, which needs separate handling). Delivery-based stocks only.</li>
-        <li><strong>Tax figures:</strong> verify every rate, limit and section mapping against the official Income-tax Act 2025 text before building Phase 3.</li>
+        <li><strong>Tax figures:</strong> verify every rate, limit and section mapping against the official Income-tax Act 2025 text before building Phase 3. Capital gains are done for sales from April 2026; the earlier years' rules and the cess still need a source.</li>
         <li><strong>NSE source:</strong> confirm the current UDiFF file path at build time; NSE distribution changes are ongoing in 2026.</li>
         <li><strong>App visual design:</strong> next step, built from this page list.</li>
       </ul>

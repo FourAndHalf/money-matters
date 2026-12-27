@@ -7,14 +7,15 @@ import com.moneymatters.app.core.money.Units
 import com.moneymatters.app.core.money.marketValue
 import java.time.LocalDate
 
-/** The three buckets the allocation target is set against. Hybrid funds that are not equity-oriented sit in [Other]. */
-enum class AssetClass { Equity, Debt, Other }
+/** The buckets the allocation target is set against. Hybrid and overseas funds sit in [Other]: neither is Indian equity or debt. */
+enum class AssetClass { Equity, Debt, Gold, Other }
 
 val HoldingEntity.assetClass: AssetClass
     get() = when {
         isEquityOriented -> AssetClass.Equity
         instrument == Instrument.Bond -> AssetClass.Debt
         fundClass == FundClass.Debt -> AssetClass.Debt
+        fundClass == FundClass.Gold -> AssetClass.Gold
         else -> AssetClass.Other
     }
 
@@ -88,17 +89,19 @@ fun taxIfSoldToday(v: HoldingValuation, snapshot: InvestSnapshot, today: LocalDa
     if (units.micro <= 0) return null
     val consumed = allocateFifo(sellable, units)
     val proceeds = marketValue(units, UnitPrice(price.price))
-    val rule = if (v.holding.isEquityOriented) rules.listedEquity(today) else rules.other(today)
-    val slabFrom = if (v.holding.fundClass == FundClass.Debt) rules.debtSlabFrom(today) else null
-    val acquired = sellable.associate { it.id to it.acquiredOn }
+    val lots = snapshot.lots.associateBy { it.id }
     return TaxPreview(
         sellableUnits = units,
         lockedUnits = Units(locked.sumOf { it.remainingUnits.micro }),
         proceeds = proceeds,
         cost = Paise(consumed.sumOf { it.cost.value }),
-        buckets = splitGain(proceeds, consumed.map { DatedConsumption(it, acquired.getValue(it.lotId)) }, today, rule, slabFrom),
+        buckets = splitGain(proceeds, consumed.map { it.dated(lots.getValue(it.lotId)) }, today, rules.treatment(v.holding, today)),
     )
 }
+
+/** This share of [lot] with what tax needs to know about it: when it was bought, and its part of the 31 January 2018 value. */
+private fun Consumption.dated(lot: LotEntity) =
+    DatedConsumption(this, LocalDate.parse(lot.acquiredOn), lot.fmv2018Paise?.let { proRata(Paise(it), units, Units(lot.units)) })
 
 /** One realised sale: what came in, what the units cost, and the gain by term. Feeds the Tax page (P20). */
 data class RealisedSale(
@@ -112,7 +115,11 @@ data class RealisedSale(
     /** Stocks and equity-oriented funds, the gains the equity rates and the yearly exemption apply to. */
     val equity: Boolean = false,
 ) {
+    /** The money made, as the ledger has it. */
     val gain: Paise get() = proceeds - cost
+
+    /** The gain tax is worked out on: lower than [gain] where the cost was lifted to the 31 January 2018 value. */
+    val taxableGain: Paise get() = Paise(buckets.sumOf { it.gain.value })
 
     /** The Indian financial year the sale falls in: April to March, named by the year it starts. */
     val financialYear: Int get() = if (date.monthValue >= 4) date.year else date.year - 1
@@ -120,7 +127,7 @@ data class RealisedSale(
 
 /**
  * Every sale still standing (a reversed one has lost its lot consumptions), newest first. Terms are worked out
- * as at the sale date with the rules in force then, exactly as the sale itself booked them.
+ * as at the sale date with the rules in force then.
  */
 fun capitalGainsRegister(ledger: LedgerSnapshot, snapshot: InvestSnapshot, rules: CapitalGainsRules): List<RealisedSale> {
     val lotsById = snapshot.lots.associateBy { it.id }
@@ -135,9 +142,7 @@ fun capitalGainsRegister(ledger: LedgerSnapshot, snapshot: InvestSnapshot, rules
         val date = dates[txn] ?: return@mapNotNull null
         val holding = holdingsById[lotsById[rows.first().lotId]?.holdingId] ?: return@mapNotNull null
         val proceeds = Paise(proceedsBySale[txn] ?: return@mapNotNull null)
-        val consumed = rows.map { DatedConsumption(Consumption(it.lotId, Units(it.units), Paise(it.costPaise)), LocalDate.parse(lotsById.getValue(it.lotId).acquiredOn)) }
-        val rule = if (holding.isEquityOriented) rules.listedEquity(date) else rules.other(date)
-        val slabFrom = if (holding.fundClass == FundClass.Debt) rules.debtSlabFrom(date) else null
-        RealisedSale(txn, holding.id, date, Units(rows.sumOf { it.units }), proceeds, Paise(rows.sumOf { it.costPaise }), splitGain(proceeds, consumed, date, rule, slabFrom), holding.isEquityOriented)
+        val consumed = rows.map { Consumption(it.lotId, Units(it.units), Paise(it.costPaise)).dated(lotsById.getValue(it.lotId)) }
+        RealisedSale(txn, holding.id, date, Units(rows.sumOf { it.units }), proceeds, Paise(rows.sumOf { it.costPaise }), splitGain(proceeds, consumed, date, rules.treatment(holding, date)), holding.isEquityOriented)
     }.sortedWith(compareByDescending<RealisedSale> { it.date }.thenByDescending { it.transactionId })
 }

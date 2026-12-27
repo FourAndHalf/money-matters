@@ -644,6 +644,7 @@ fun MoneyMattersApp(books: BooksState, quickAdd: QuickAddViewModel, quickAddPref
                                     contentPadding = PaddingValues(bottom = 132.dp),
                                 )
                                 INVEST_TAB -> investState?.let {
+                                    LaunchedEffect(Unit) { invest.refreshPricesIfDue() }
                                     InvestScreen(
                                         it,
                                         onOpenHolding = { id -> openHoldingId = id },
@@ -656,6 +657,8 @@ fun MoneyMattersApp(books: BooksState, quickAdd: QuickAddViewModel, quickAddPref
                                         onOpenSip = { id -> openSipId = id },
                                         onOpenDeposit = { id -> openDepositId = id },
                                         onCancelOrder = invest::cancelOrder,
+                                        isRefreshing = invest.isRefreshing,
+                                        onRefresh = invest::refreshPrices,
                                         contentPadding = PaddingValues(bottom = 132.dp),
                                     )
                                 }

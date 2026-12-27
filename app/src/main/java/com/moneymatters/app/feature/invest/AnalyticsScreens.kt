@@ -49,7 +49,7 @@ fun AllocationModule(
     Module(modifier) {
         CollapsibleModuleHeader("Allocation", expanded, onToggle, subtitle = analytics.targetEquityPercent?.let { "Equity target $it%" } ?: "Set an equity target to track drift")
         CollapsibleBody(expanded) {
-        val shades = listOf(c.anchor, c.champagne, c.muted)
+        val shades = listOf(c.anchor, c.champagne, c.barMid, c.muted)
         SegmentBar(
             analytics.allocation.mapIndexed { i, slice -> BarSegment(slice.fraction.toFloat(), shades[i % shades.size]) },
             modifier = Modifier.padding(top = 4.dp, bottom = 6.dp),
@@ -93,7 +93,16 @@ fun TaxPreviewModule(preview: TaxPreviewRow, modifier: Modifier = Modifier) {
         KeyValueRow("Proceeds", preview.proceeds.formatInr())
         KeyValueRow("Cost", preview.cost.formatInr())
         preview.lines.forEach { (label, gain) -> KeyValueRow(label + if (gain.value < 0) " loss" else " gain", gain.formatInr()) }
-        KeyValueRow("Total gain", preview.gain.formatInr(), divider = false)
+        KeyValueRow("Total gain", preview.gain.formatInr(), divider = preview.addedTax != null)
+        preview.addedTax?.let {
+            if (it.value < 0) KeyValueRow("Takes off this year's tax", "≈ ${(-it).formatInr()}", divider = false)
+            else KeyValueRow("Adds to this year's tax", "≈ ${it.formatInr()}", divider = false)
+        }
+        val notes = listOfNotNull(
+            "Counts what you have already sold this year, your losses and the exemption.".takeIf { preview.addedTax != null },
+            "The slab-rate part is taxed with your income, so it isn't estimated.".takeIf { preview.atSlabRate },
+        )
+        if (notes.isNotEmpty()) Text(notes.joinToString(" "), style = MoneyTheme.type.bodySm, color = MoneyTheme.colors.muted, modifier = Modifier.padding(top = 8.dp))
     }
 }
 
@@ -104,7 +113,7 @@ fun GainsScreen(years: List<YearGains>, onBack: () -> Unit, modifier: Modifier =
     val status = WindowInsets.statusBars.asPaddingValues()
     Column(modifier.fillMaxSize()) {
         Column(Modifier.padding(top = status.calculateTopPadding())) {
-            DetailTopBar(title = "Capital gains", subtitle = "Realised, by financial year", onBack = onBack)
+            DetailTopBar(title = "Capital gains & tax", subtitle = "Realised, by financial year", onBack = onBack)
         }
         LazyColumn(
             contentPadding = PaddingValues(start = margin, top = MoneyTheme.spacing.sm, end = margin, bottom = 24.dp),
@@ -128,18 +137,9 @@ fun GainsScreen(years: List<YearGains>, onBack: () -> Unit, modifier: Modifier =
                     KeyValueRow("Short-term", year.short.formatInr())
                     KeyValueRow("Long-term", year.long.formatInr())
                     if (year.slab.value != 0L) KeyValueRow("Slab rate (debt funds)", year.slab.formatInr())
-                    KeyValueRow("Total", year.total.formatInr(), divider = year.equity != null || year.sales.isNotEmpty())
-                    year.equity?.let { e ->
-                        KeyValueRow("Equity after set-off: short", e.shortNet.formatInr())
-                        KeyValueRow("Equity after set-off: long", e.longNet.formatInr())
-                        KeyValueRow("Exemption used", "${e.exemptionUsed.formatInr()} of ${e.exemptionLimit.formatInr()}")
-                        KeyValueRow("Estimated equity tax", e.estimatedTax.formatInr())
-                        if (e.lossForward.value > 0) KeyValueRow("Loss carried forward", e.lossForward.formatInr())
-                        Text(
-                            "Estimate on listed equity only, at the rates for the year's end, before cess. Other assets are taxed at slab rate.",
-                            style = MoneyTheme.type.bodySm, color = MoneyTheme.colors.muted, modifier = Modifier.padding(top = 8.dp, bottom = if (year.sales.isNotEmpty()) 8.dp else 0.dp),
-                        )
-                    }
+                    if (year.relief.value != 0L) KeyValueRow("Untaxed, from before 2018", year.relief.formatInr())
+                    KeyValueRow("Total", year.total.formatInr(), divider = year.tax != null || year.sales.isNotEmpty())
+                    year.tax?.let { TaxLines(it, hasSales = year.sales.isNotEmpty()) }
                     year.sales.forEachIndexed { i, sale ->
                         ListRow(
                             title = sale.name,
@@ -152,4 +152,27 @@ fun GainsScreen(years: List<YearGains>, onBack: () -> Unit, modifier: Modifier =
             }
         }
     }
+}
+
+/** What a year's gains come to after losses are set off, and the tax on them. Lines with nothing in them are left out. */
+@Composable
+private fun TaxLines(tax: TaxRow, hasSales: Boolean) {
+    Text("After setting losses off", style = MoneyTheme.type.labelUppercase, color = MoneyTheme.colors.muted, modifier = Modifier.padding(top = 14.dp, bottom = 2.dp))
+    listOf(
+        "Equity, short-term" to tax.equityShort, "Equity, long-term" to tax.equityLong,
+        "Other, long-term" to tax.otherLong, "At your slab rate" to tax.slab,
+    ).filter { it.second.value != 0L }.forEach { (label, amount) -> KeyValueRow(label, amount.formatInr()) }
+    if (tax.exemptionUsed.value > 0) KeyValueRow("Exemption used", "${tax.exemptionUsed.formatInr()} of ${tax.exemptionLimit.formatInr()}")
+    val forward = listOf("Short-term loss carried on" to tax.shortLossForward, "Long-term loss carried on" to tax.longLossForward).filter { it.second.value > 0 }
+    KeyValueRow("Estimated tax", tax.estimatedTax.formatInr(), divider = forward.isNotEmpty())
+    forward.forEachIndexed { i, (label, amount) -> KeyValueRow(label, amount.formatInr(), divider = i < forward.lastIndex) }
+    val left = listOfNotNull(
+        "slab-rate gains".takeIf { tax.slab.value > 0 },
+        "older long-term gains that depended on inflation-adjusted cost".takeIf { tax.incomplete },
+        "any surcharge or rebate",
+    )
+    Text(
+        "Each sale at the rate on its day, with cess. Leaves out ${left.joinToString(", ")}." + (tax.basis?.let { " $it." } ?: ""),
+        style = MoneyTheme.type.bodySm, color = MoneyTheme.colors.muted, modifier = Modifier.padding(top = 8.dp, bottom = if (hasSales) 8.dp else 0.dp),
+    )
 }

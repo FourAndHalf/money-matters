@@ -83,6 +83,26 @@ class PriceFeedsTest {
         assertEquals(listOf("RELIANCE"), parseNse(csv).map { it.symbol })
     }
 
+    @Test fun `each scheme keeps the category it is listed under, across fund-house lines`() {
+        val rows = parseAmfi("Open Ended Schemes(Exchange Traded Funds (ETFs) - Gold ETF)\n \nAxis Mutual Fund\n1;INF000000001;-;A;;;1;22-Oct-2026\nOpen Ended Schemes(Debt Scheme - Gilt Fund)\n2;INF000000002;-;B;;;1;22-Oct-2026")
+        assertEquals(listOf("Exchange Traded Funds (ETFs) - Gold ETF", "Debt Scheme - Gilt Fund"), rows.map { it.category })
+    }
+
+    @Test fun `a category says what a fund invests in only when its name settles it`() {
+        val expected = mapOf(
+            "Exchange Traded Funds (ETFs) - Gold ETF" to FundClass.Gold, "Exchange Traded Funds (ETFs) - Silver ETF" to FundClass.Gold,
+            "Exchange Traded Funds (ETFs) - ETFs investing overseas" to FundClass.Overseas, "Overseas Fund of Funds - Fund of Funds investing overseas" to FundClass.Overseas,
+            "Exchange Traded Funds (ETFs) - Equity ETF" to FundClass.Equity, "Exchange Traded Funds (ETFs) - Debt ETF" to FundClass.Debt,
+            "Index Funds - Debt Funds" to FundClass.Debt, "Index Funds - Equity Funds" to FundClass.Equity,
+            "Equity Schemes - ELSS- Tax Saver Fund" to FundClass.Elss, "Equity Scheme - Flexi Cap Fund" to FundClass.Equity,
+            "Income/Debt Oriented Schemes - Liquid Fund" to FundClass.Debt, "Hybrid Schemes - Conservative Hybrid Fund" to FundClass.Debt,
+            "Hybrid Scheme - Aggressive Hybrid Fund" to FundClass.EquityHybrid, "Hybrid Schemes - Arbitrage Fund" to FundClass.EquityHybrid,
+            "Hybrid Schemes - Balanced Advantage Fund/ Dynamic Asset Allocation" to null, "Hybrid Schemes - Multi Asset Allocation Fund" to null,
+            "Exchange Traded Funds (ETFs) - Other ETF" to null, "Other Scheme - Other  ETFs" to null, "Other Scheme - FoF Domestic" to null,
+        )
+        for ((category, fundClass) in expected) assertEquals(category, fundClass, fundClassOf(category))
+    }
+
     @Test fun `the index prefers plain equity when an ISIN trades in several series, and can look up by symbol`() {
         val index = NseIndex(parseNse(nse))
         assertEquals("INFY", index.byIsin("INE009A01021")!!.symbol) // EQ over BE

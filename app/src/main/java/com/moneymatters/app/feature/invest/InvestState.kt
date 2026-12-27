@@ -11,20 +11,25 @@ import com.moneymatters.app.core.invest.GainTerm
 import com.moneymatters.app.core.invest.HoldingValuation
 import com.moneymatters.app.core.invest.Instrument
 import com.moneymatters.app.core.invest.InvestSnapshot
+import com.moneymatters.app.core.invest.LatestMove
 import com.moneymatters.app.core.invest.PriceEntity
 import com.moneymatters.app.core.invest.PriceStatus
-import com.moneymatters.app.core.invest.formatUnits
-import com.moneymatters.app.core.invest.gainTerm
-import com.moneymatters.app.core.invest.depositValuation
-import com.moneymatters.app.core.invest.effectiveStatus
+import com.moneymatters.app.core.invest.RealisedSale
+import com.moneymatters.app.core.invest.TaxYear
+import com.moneymatters.app.core.invest.addedTax
 import com.moneymatters.app.core.invest.allocation
 import com.moneymatters.app.core.invest.capitalGainsRegister
 import com.moneymatters.app.core.invest.concentrations
-import com.moneymatters.app.core.invest.equityYears
+import com.moneymatters.app.core.invest.depositValuation
 import com.moneymatters.app.core.invest.drift
+import com.moneymatters.app.core.invest.effectiveStatus
+import com.moneymatters.app.core.invest.formatUnits
 import com.moneymatters.app.core.invest.holdingFlows
-import com.moneymatters.app.core.invest.taxIfSoldToday
 import com.moneymatters.app.core.invest.isEquityOriented
+import com.moneymatters.app.core.invest.latestMove
+import com.moneymatters.app.core.invest.taxIfSoldToday
+import com.moneymatters.app.core.invest.taxYears
+import com.moneymatters.app.core.invest.termOf
 import com.moneymatters.app.core.invest.valuations
 import com.moneymatters.app.core.invest.xirr
 import com.moneymatters.app.core.ledger.LedgerSnapshot
@@ -39,6 +44,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private val DayMonthYear = DateTimeFormatter.ofPattern("d MMM yyyy")
+private val DayMonth = DateTimeFormatter.ofPattern("d MMM")
 
 /** How trustworthy the price behind a holding's value is (plan.html → "Price status badges"). */
 @Immutable
@@ -62,7 +68,17 @@ data class HoldingRow(
     val instrument: Instrument = Instrument.Stock,
     /** For a fund, e.g. "Equity" or "Debt"; null for a stock. */
     val classLabel: String? = null,
-)
+    /** What the latest day's price changed this holding by; null when there is nothing to compare it with. */
+    val move: Paise? = null,
+    val movePercent: Double? = null,
+) {
+    /** The price is missing, old, or needs a look: the only time a list says anything about it. */
+    val priceNeedsLook: Boolean get() = priceTag.tone != Tone.Positive && priceTag.tone != Tone.Info
+}
+
+/** What the portfolio's latest prices changed it by. [label] is the day: "Today", or a date. */
+@Immutable
+data class MoveRow(val label: String, val amount: Paise, val percent: Double?)
 
 @Immutable
 data class LotRow(
@@ -158,6 +174,9 @@ data class InvestState(
     val harvest: HarvestRow? = null,
     /** Open deposits grouped by the month they mature, soonest first; empty with fewer than two. */
     val ladder: List<MaturityRung> = emptyList(),
+    val move: MoveRow? = null,
+    /** The day of the newest price held, e.g. "24 Dec"; null with no prices. */
+    val pricesAsOf: String? = null,
     /** Every SIP's instalments on one calendar; null with no SIPs. */
     val sipCalendar: SipCalendar? = null,
 )
@@ -230,7 +249,10 @@ fun buildInvest(
 ): InvestState {
     val accountsById = ledger.accounts.associateBy { it.id }
     val valued = valuations(invest)
-    val rowsById = valued.associate { v -> v.holding.id to rowFor(v, accountsById.getValue(v.holding.accountId).name, today) }
+    val moves = valued.mapNotNull { v -> latestMove(v, invest, today)?.let { v.holding.id to it } }.toMap()
+    val register = capitalGainsRegister(ledger, invest, rules)
+    val years = taxYears(register, rules)
+    val rowsById = valued.associate { v -> v.holding.id to rowFor(v, accountsById.getValue(v.holding.accountId).name, today, moves[v.holding.id]) }
     // Fully sold holdings stay reachable by id but drop off the list.
     val holdings = valued.filter { it.units.micro > 0 }.map { rowsById.getValue(it.holding.id) }.sortedByDescending { it.marketValue?.value ?: it.cost.value }
 
@@ -240,7 +262,12 @@ fun buildInvest(
         val dividends = dividendFlows(invest, v.holding.id)
         flows += own.map { it.second } + dividends
         v.holding.id to detailFor(v, rowsById.getValue(v.holding.id), own, dividends, ledger, invest, today, rules)
-            .copy(taxPreview = taxIfSoldToday(v, invest, today, rules)?.toRow())
+            .copy(
+                taxPreview = taxIfSoldToday(v, invest, today, rules)?.let { p ->
+                    val sale = RealisedSale("", v.holding.id, today, p.sellableUnits, p.proceeds, p.cost, p.buckets, v.holding.isEquityOriented)
+                    p.toRow(addedTax(sale, register, rules), hasRate = rules.on(today).equityLongTermBps > 0)
+                },
+            )
     }
 
     val held = valued.filter { it.units.micro > 0 }
@@ -261,7 +288,6 @@ fun buildInvest(
     val allPriced = (held.isNotEmpty() || deposits.isNotEmpty()) && held.all { it.marketValue != null }
     val (sipRows, sipDetails) = buildSips(ledger, invest, today, goal, rowsById.mapValues { it.value.name })
     val slices = allocation(valued, deposits)
-    val register = capitalGainsRegister(ledger, invest, rules)
     val depositRows = deposits.associate { v -> v.deposit.accountId to depositRow(v, accountsById.getValue(v.deposit.accountId).name, today) }
     return InvestState(
         holdings = holdings,
@@ -278,8 +304,10 @@ fun buildInvest(
         ladder = maturityLadder(openDeposits),
         prices = buildPrices(valued, rowsById, invest, today, zone),
         analytics = slices.let { buildAnalytics(it, drift(it, targetEquityPercent), concentrations(valued), rowsById.mapValues { r -> r.value.name }) },
-        gainsByYear = buildYears(register, rowsById.mapValues { it.value.name }, equityYears(register, rules)),
-        harvest = harvestRoom(valued, invest, today, rules, equityYears(register, rules)),
+        gainsByYear = buildYears(register, rowsById.mapValues { it.value.name }, years, rules),
+        harvest = harvestRoom(valued, invest, today, rules, years),
+        move = portfolioMove(moves.values, today),
+        pricesAsOf = held.mapNotNull { it.price?.date }.maxOrNull()?.let { LocalDate.parse(it).format(DayMonth) },
         hasFunds = valued.any { it.holding.instrument == Instrument.MutualFund },
         unpricedCount = held.count { it.marketValue == null },
         details = details,
@@ -290,7 +318,7 @@ fun buildInvest(
 }
 
 /** What is left of this year's tax-free long-term equity gain, against the long-term gain that selling today would realise. Null when there is neither. */
-private fun harvestRoom(valued: List<HoldingValuation>, invest: InvestSnapshot, today: LocalDate, rules: CapitalGainsRules, years: List<com.moneymatters.app.core.invest.EquityYear>): HarvestRow? {
+private fun harvestRoom(valued: List<HoldingValuation>, invest: InvestSnapshot, today: LocalDate, rules: CapitalGainsRules, years: List<TaxYear>): HarvestRow? {
     val year = financialYearOf(today)
     val limit = rules.equityTax(LocalDate.of(year + 1, 3, 31)).longTermExemption
     val used = years.firstOrNull { it.year == year }?.exemptionUsed ?: Paise.Zero
@@ -301,7 +329,15 @@ private fun harvestRoom(valued: List<HoldingValuation>, invest: InvestSnapshot, 
     return if (room.value > 0 && available > 0) HarvestRow(yearLabel(year), room, Paise(available)) else null
 }
 
-private fun rowFor(v: HoldingValuation, accountName: String, today: LocalDate): HoldingRow {
+private fun portfolioMove(moves: Collection<LatestMove>, today: LocalDate): MoveRow? {
+    if (moves.isEmpty()) return null
+    val date = moves.maxOf { it.date }
+    val amount = moves.sumOf { it.amount.value }
+    val before = moves.sumOf { it.before.value }
+    return MoveRow(if (date == today) "Today" else date.format(DayMonth), Paise(amount), if (before > 0) amount.toDouble() / before else null)
+}
+
+private fun rowFor(v: HoldingValuation, accountName: String, today: LocalDate, move: LatestMove?): HoldingRow {
     val symbol = v.holding.symbol ?: accountName
     val gain = v.gain
     return HoldingRow(
@@ -318,7 +354,9 @@ private fun rowFor(v: HoldingValuation, accountName: String, today: LocalDate): 
         priceTag = v.price?.effectiveStatus(today)?.tag() ?: NoPrice,
         hasUnits = v.units.micro > 0,
         instrument = v.holding.instrument,
-        classLabel = v.holding.fundClass?.label() ?: v.holding.couponBps?.let { "${formatBps(it)} coupon" }.takeIf { v.holding.instrument == Instrument.Bond },
+        move = move?.amount,
+        movePercent = move?.takeIf { it.before.value > 0 }?.let { it.amount.value.toDouble() / it.before.value },
+        classLabel = v.holding.fundClass?.let { if (v.holding.instrument == Instrument.Stock) "${it.label()} ETF" else it.label() } ?: v.holding.couponBps?.let { "${formatBps(it)} coupon" }.takeIf { v.holding.instrument == Instrument.Bond },
     )
 }
 
@@ -333,23 +371,21 @@ private fun detailFor(
     rules: CapitalGainsRules,
 ): HoldingDetail {
     val used = invest.consumptions.groupBy { it.lotId }
-    val rule = if (v.holding.isEquityOriented) rules.listedEquity(today) else rules.other(today)
-    val slabFrom = if (v.holding.fundClass == FundClass.Debt) rules.debtSlabFrom(today) else null
+    val treatment = rules.treatment(v.holding, today)
     val lots = invest.lots.filter { it.holdingId == v.holding.id }.sortedBy { it.acquiredOn }.mapNotNull { lot ->
         val consumed = used[lot.id].orEmpty()
         val units = lot.units - consumed.sumOf { it.units }
         if (units <= 0) return@mapNotNull null
         val acquired = LocalDate.parse(lot.acquiredOn)
-        val slab = slabFrom != null && !acquired.isBefore(slabFrom)
-        val long = !slab && gainTerm(acquired, today, rule) == GainTerm.Long
+        val term = treatment.termOf(acquired, today)
         val lock = lot.lockUntil?.let(LocalDate::parse)?.takeIf { it.isAfter(today) }
         val exitLoad = v.holding.exitLoadDays?.let { acquired.plusDays(it.toLong()) }?.takeIf { it.isAfter(today) }
         LotRow(
             dateLabel = acquired.format(DayMonthYear),
             unitsLabel = formatUnits(Units(units)),
             cost = Paise(lot.costPaise - consumed.sumOf { it.costPaise }),
-            termLabel = if (slab) "Slab rate" else if (long) "Long-term" else "Short-term",
-            isLongTerm = long,
+            termLabel = term.label(),
+            isLongTerm = term == GainTerm.Long,
             note = when {
                 lock != null -> "Locked until ${lock.format(DayMonthYear)}"
                 exitLoad != null -> "Exit load until ${exitLoad.format(DayMonthYear)}"
@@ -423,6 +459,8 @@ internal fun FundClass.label(): String = when (this) {
     FundClass.Hybrid -> "Hybrid"
     FundClass.Debt -> "Debt"
     FundClass.Elss -> "ELSS"
+    FundClass.Gold -> "Gold & silver"
+    FundClass.Overseas -> "Overseas"
 }
 
 /** An account's booked balance (drafts excluded), debit minus credit: what an asset holds. */

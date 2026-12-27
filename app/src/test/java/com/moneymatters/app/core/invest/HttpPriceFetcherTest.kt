@@ -44,10 +44,10 @@ class HttpPriceFetcherTest {
 
     private fun fetcher() = HttpPriceFetcher(retries = 2, backoffMillis = 100, minGapMillis = 0, pause = { pauses += it })
 
-    @Test fun `a 200 returns the bytes, sent with a browser-like user agent`() = runBlocking {
+    @Test fun `a 200 returns the bytes, sent under the app's own name`() = runBlocking {
         val result = fetcher().fetch("$base/file") as FetchResult.Ok
         assertEquals("hello", String(result.bytes))
-        assertTrue(lastUserAgent!!.startsWith("Mozilla/5.0"))
+        assertEquals("MoneyMatters/1.0 (Android)", lastUserAgent)
     }
 
     @Test fun `a redirect is followed`() = runBlocking {

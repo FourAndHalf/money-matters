@@ -62,6 +62,33 @@ class InvestStateTest {
 
     private fun state() = runBlocking { buildInvest(ledger.snapshot().first(), invest.snapshot().first(), today, rules) }
 
+    @Test fun `the latest day's move compares the two newest prices on the units held through it`() {
+        buy(LocalDate.of(2025, 1, 10), 10, 1_000)
+        price(100, today.minusDays(1))
+        assertNull("one price has nothing to compare with", state().move)
+        price(110)
+        buy(today, 5, 540) // bought today: it wasn't held through the move
+        val s = state()
+        assertEquals("Today", s.move!!.label)
+        assertEquals(100.rupees, s.move!!.amount)
+        assertEquals(0.10, s.move!!.percent!!, 1e-9)
+        assertEquals(100.rupees, s.holdings.single().move)
+        assertEquals(today.format(java.time.format.DateTimeFormatter.ofPattern("d MMM")), s.pricesAsOf)
+    }
+
+    @Test fun `there is no move across a gap, from a stale price, or over a split`() {
+        buy(LocalDate.of(2025, 1, 10), 10, 1_000)
+        price(100, today.minusDays(20))
+        price(110, today.minusDays(12))
+        assertNull("stale", state().move)
+        price(120, today.minusDays(1))
+        assertNull("eleven days apart", state().move)
+        price(24)
+        assertEquals((-960).rupees, state().move!!.amount)
+        runBlocking { invest.applyCorporateAction(holding, com.moneymatters.app.core.invest.RestateKind.Split, Units.whole(5), today) }
+        assertNull("a split is not a fall", state().move)
+    }
+
     @Test fun `with no price the holding counts at cost and says so`() {
         buy(LocalDate.of(2025, 1, 10), 10, 1_000)
         val s = state()

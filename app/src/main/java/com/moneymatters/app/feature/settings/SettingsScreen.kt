@@ -170,7 +170,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onClose: () -> Unit, modifier: 
                             item("runway-prices") {
                                 Module {
                                     SettingsRow("Runway", "Stress drops and liquidity tiers — coming in Phase 3", clickable = false)
-                                    SettingsRow("Prices", "Sources, URLs and the weekly schedule — coming in Phase 2", divider = false, clickable = false)
+                                    SettingsRow("Prices", "Sources and addresses are on the Invest tab, under Prices", divider = false, clickable = false)
                                 }
                             }
                             item("ai") {

@@ -20,7 +20,29 @@ data class AmfiRow(
     val nav: UnitPrice?,
     /** The row's own NAV date; wound-up and frozen schemes keep an old one. */
     val date: LocalDate?,
+    /** The SEBI category heading the scheme is listed under, e.g. `Exchange Traded Funds (ETFs) - Gold ETF`. */
+    val category: String = "",
 )
+
+private val CATEGORY = Regex("""Schemes\s*\((.+)\)\s*$""")
+
+/**
+ * What a fund in this AMFI category invests in, for the categories whose name settles how it is taxed. Null for the ones that
+ * can go either way (balanced advantage, multi-asset, "other" exchange-traded funds): those are left for the investor to say.
+ */
+fun fundClassOf(category: String): FundClass? {
+    val c = category.lowercase()
+    return when {
+        "gold etf" in c || "silver etf" in c -> FundClass.Gold
+        "overseas" in c -> FundClass.Overseas
+        "elss" in c -> FundClass.Elss
+        "debt etf" in c || "debt fund" in c || c.startsWith("debt scheme") || c.startsWith("income/debt") || "conservative hybrid" in c -> FundClass.Debt
+        "equity etf" in c || "equity fund" in c || c.startsWith("equity scheme") -> FundClass.Equity
+        "aggressive hybrid" in c || "arbitrage" in c || "equity savings" in c -> FundClass.EquityHybrid
+        "balanced hybrid" in c -> FundClass.Hybrid
+        else -> null
+    }
+}
 
 /** A NAV or price string rounded half-up to the four decimals [UnitPrice] holds, without going through a float. */
 internal fun parsePriceText(text: String): UnitPrice? {
@@ -32,26 +54,31 @@ internal fun parsePriceText(text: String): UnitPrice? {
 /**
  * Parses AMFI's NAVAll.txt: semicolon-separated `Scheme Code; ISIN Div Payout/ ISIN Growth; ISIN Div Reinvestment;
  * Scheme Name; Plan; Option; Net Asset Value; Date`, with fund-house and category lines in between that have no
- * semicolons. Anything that isn't a scheme line (by a numeric scheme code) is skipped.
+ * semicolons. Each scheme keeps the category above it; anything else that isn't a scheme line (by a numeric scheme code) is skipped.
  */
-fun parseAmfi(text: String): List<AmfiRow> = text.lineSequence().mapNotNull { line ->
-    val cells = line.split(';')
-    if (cells.size < 8 || cells[0].trim().toLongOrNull() == null) return@mapNotNull null
-    val date = try { LocalDate.parse(cells[7].trim(), AMFI_DATE) } catch (_: DateTimeParseException) { null }
-    AmfiRow(
-        schemeCode = cells[0].trim(),
-        isins = listOf(cells[1], cells[2]).map { it.trim() }.filter { it.length == 12 && it != "-" },
-        name = cells[3].trim(),
-        nav = parsePriceText(cells[6]),
-        date = date,
-    )
-}.toList()
+fun parseAmfi(text: String): List<AmfiRow> {
+    var category = ""
+    return text.lineSequence().mapNotNull { line ->
+        val cells = line.split(';')
+        if (cells.size == 1) CATEGORY.find(line.trim())?.let { category = it.groupValues[1] }
+        if (cells.size < 8 || cells[0].trim().toLongOrNull() == null) return@mapNotNull null
+        val date = try { LocalDate.parse(cells[7].trim(), AMFI_DATE) } catch (_: DateTimeParseException) { null }
+        AmfiRow(
+            schemeCode = cells[0].trim(),
+            isins = listOf(cells[1], cells[2]).map { it.trim() }.filter { it.length == 12 && it != "-" },
+            name = cells[3].trim(),
+            nav = parsePriceText(cells[6]),
+            date = date,
+            category = category,
+        )
+    }.toList()
+}
 
-/** One line of NSE's end-of-day (UDiFF) cash-market file. */
+/** One line of an exchange's end-of-day cash-market file. NSE and BSE publish the same layout (SEBI's common UDiFF format). */
 data class NseRow(val isin: String, val symbol: String, val series: String, val name: String, val close: UnitPrice, val date: LocalDate)
 
 /**
- * Parses NSE's `BhavCopy_NSE_CM_0_0_0_<yyyyMMdd>_F_0000.csv`. Columns are found by header name (`TradDt`, `ISIN`, `TckrSymb`,
+ * Parses NSE's `BhavCopy_NSE_CM_0_0_0_<yyyyMMdd>_F_0000.csv` and its BSE twin. Columns are found by header name (`TradDt`, `ISIN`, `TckrSymb`,
  * `SctySrs`, `FinInstrmNm`, `ClsPric`), so a reordered or widened file still parses; rows missing any of them are skipped.
  */
 fun parseNse(csv: String): List<NseRow> {
