@@ -26,18 +26,36 @@ data class DepositValuation(
     val value: Paise get() = if (isClosed) Paise.Zero else principal + accruedInterest
 }
 
+/**
+ * Interest earned from the start to [asOf]. From the day a statement confirmed the value, that value is the starting
+ * point; before it, or without one, interest is worked out from the principal.
+ */
+fun FixedDepositEntity.interestTo(asOf: LocalDate): Paise {
+    val principal = Paise(principalPaise)
+    val maturity = LocalDate.parse(maturityDate)
+    val confirmed = confirmedOn?.let(LocalDate::parse)?.takeIf { !asOf.isBefore(it) }
+        ?: return accruedInterest(principal, rateBps, compounding, LocalDate.parse(startDate), asOf, maturity)
+    val value = Paise(requireNotNull(confirmedValuePaise))
+    return value - principal + accruedInterest(value, rateBps, compounding, confirmed, asOf, maturity)
+}
+
+/** What breaking the deposit on [date] pays: its value that day less what the lower rate costs over the days held. */
+fun FixedDepositEntity.breakOn(date: LocalDate): BreakValue {
+    val principal = Paise(principalPaise)
+    val penalty = breakValue(principal, rateBps, compounding, LocalDate.parse(startDate), LocalDate.parse(maturityDate), date, penaltyBps).penalty
+    return BreakValue(principal + interestTo(date) - penalty, penalty)
+}
+
 /** [ledgerBalance] is the deposit account's booked balance: principal plus interest posted so far. */
 fun depositValuation(deposit: FixedDepositEntity, ledgerBalance: Paise, asOf: LocalDate): DepositValuation {
     val principal = Paise(deposit.principalPaise)
-    val start = LocalDate.parse(deposit.startDate)
     val maturity = LocalDate.parse(deposit.maturityDate)
-    val accrued = accruedInterest(principal, deposit.rateBps, deposit.compounding, start, asOf, maturity)
-    val broken = breakValue(principal, deposit.rateBps, deposit.compounding, start, maturity, asOf, deposit.penaltyBps)
+    val broken = deposit.breakOn(asOf)
     return DepositValuation(
         deposit = deposit,
         postedInterest = ledgerBalance - principal,
-        accruedInterest = accrued,
-        maturityValue = maturityValue(principal, deposit.rateBps, deposit.compounding, start, maturity),
+        accruedInterest = deposit.interestTo(asOf),
+        maturityValue = principal + deposit.interestTo(maturity),
         breakProceeds = broken.proceeds,
         breakPenalty = broken.penalty,
         daysToMaturity = ChronoUnit.DAYS.between(asOf, maturity),

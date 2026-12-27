@@ -54,6 +54,7 @@ fun HoldingDetailScreen(
     onEditTrade: (transactionId: String) -> Unit = {},
     onDeleteTrade: (transactionId: String) -> Unit = {},
     onDeleteIncome: (transactionId: String) -> Unit = {},
+    onCheck: () -> Unit = {},
     /** Why the last edit or delete was refused, if it was. */
     error: String? = null,
 ) {
@@ -176,6 +177,7 @@ fun HoldingDetailScreen(
                 Module {
                     ModuleHeader("Manage", subtitle = "Correct what you entered, or remove it everywhere")
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Pill("Reconcile", onCheck)
                         Pill("Edit details", onEdit)
                         Pill("Delete ${if (isBond) "bond" else if (row.instrument == Instrument.MutualFund) "fund" else "stock"}", { confirm = DeleteTarget.Holding }, style = PillStyle.Destructive)
                     }

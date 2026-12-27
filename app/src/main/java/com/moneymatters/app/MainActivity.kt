@@ -27,8 +27,10 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.moneymatters.app.core.invest.CapitalGainsRules
 import com.moneymatters.app.core.invest.HttpPriceFetcher
 import com.moneymatters.app.core.invest.InvestRepository
+import com.moneymatters.app.core.close.CleanStartRepository
 import com.moneymatters.app.core.close.CloseRepository
 import com.moneymatters.app.core.invest.AllocationPrefs
+import com.moneymatters.app.feature.close.CleanStartViewModel
 import com.moneymatters.app.feature.close.CloseViewModel
 import com.moneymatters.app.core.invest.PriceSourcePrefs
 import com.moneymatters.app.core.invest.PriceUpdater
@@ -122,7 +124,7 @@ class MainActivity : ComponentActivity() {
         viewModelFactory { initializer { BudgetsViewModel(BudgetRepository(LedgerDatabaseProvider.get(applicationContext)), ledgerRepo, monthStartDay = { profiles.profile()?.monthStartDay ?: 1 }) } }
     }
     private val reconcileModel: ReconcileViewModel by viewModels {
-        viewModelFactory { initializer { ReconcileViewModel(ledgerRepo, ReconcileRepository(ledgerRepo)) } }
+        viewModelFactory { initializer { ReconcileViewModel(ledgerRepo, investRepo, ReconcileRepository(ledgerRepo, investRepo)) } }
     }
     private val reportsModel: ReportsViewModel by viewModels {
         viewModelFactory { initializer { ReportsViewModel(ledgerRepo, monthStartDay = { profiles.profile()?.monthStartDay ?: 1 }) } }
@@ -144,6 +146,11 @@ class MainActivity : ComponentActivity() {
                     ledgerRepo, investRepo, CloseRepository(LedgerDatabaseProvider.get(applicationContext), ledgerRepo), monthStartDay = { profiles.profile()?.monthStartDay ?: 1 },
                     recurring = recurringRepo, loans = LoanRepository(LedgerDatabaseProvider.get(applicationContext), ledgerRepo), budgets = BudgetRepository(LedgerDatabaseProvider.get(applicationContext)),
                 ) }
+        }
+    }
+    private val cleanStartModel: CleanStartViewModel by viewModels {
+        viewModelFactory {
+            initializer { CleanStartViewModel(ledgerRepo, investRepo, CleanStartRepository(LedgerDatabaseProvider.get(applicationContext), ledgerRepo, investRepo), monthStartDay = { profiles.profile()?.monthStartDay ?: 1 }) }
         }
     }
     private val appLock: AppLock by viewModels {
@@ -271,7 +278,7 @@ class MainActivity : ComponentActivity() {
                 } else {
                     saveableState.SaveableStateProvider("app") {
                         // Null only for the moment before the first ledger read lands.
-                        booksModel.books.collectAsState().value?.let { MoneyMattersApp(it, quickAddModel, quickAddPrefs, settingsModel, investModel, closeModel, launchTarget, onLaunchHandled = { launchTarget = null }, recurring = recurringModel, budgets = budgetsModel, reconcile = reconcileModel, reports = reportsModel, loans = loansModel, market = marketModel) }
+                        booksModel.books.collectAsState().value?.let { MoneyMattersApp(it, quickAddModel, quickAddPrefs, settingsModel, investModel, closeModel, launchTarget, onLaunchHandled = { launchTarget = null }, recurring = recurringModel, budgets = budgetsModel, reconcile = reconcileModel, reports = reportsModel, loans = loansModel, market = marketModel, cleanStart = cleanStartModel) }
                     }
                 }
             }

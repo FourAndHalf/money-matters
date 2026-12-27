@@ -59,6 +59,7 @@ New code lives in `core/invest` (pure, tested math) and `feature/invest` (state 
 - Open: Dr `Assets:FD:<Bank, date>` (one account per FD), Cr bank. Writes a `fixed_deposit` row.
 - Interest accrues monthly at close: Dr FD account (accrued), Cr `Income:Interest`; TDS: Dr `Assets:TDS Receivable`, Cr FD account.
 - Maturity or break: Dr bank, Cr FD account; break penalty is Dr `Expenses:Fees`. Auto-renew opens the next FD from the proceeds.
+- Checking it against a statement stores the confirmed value and its day on the deposit (schema v19). The gap is booked as interest on that day and later interest accrues from that value. Interest already booked for a later day is brought back in line the same way, so nothing counts twice.
 - Day-count and compounding go in one tested function. Break-today value uses the penalty, with no penalty inside 30 days of maturity (plan.html).
 
 ## 5. Screens
@@ -114,7 +115,8 @@ Stocks first means the lot engine, Portfolio and net worth change are proven on 
 - Closing needs the month name typed, locks the month's entries, and writes a row to `closed_periods` (schema v9) whose SHA-256 hash covers the month's entries, the price snapshot and the previous close's hash. Re-checking the chain shows any month whose entries changed afterwards.
 - A new entry or edit dated inside a closed month is refused; corrections go through a prior-period adjustment.
 - Holdings are not revalued with ledger entries: market value is computed when read, so the close records the price snapshot instead.
-- Balance confirmation is kept for the session only; it is a tick-off, not stored data.
+- Balance confirmation is kept for the session only; it is a tick-off, not stored data. An account that agreed with a statement from the month end or later (`statement_checks`, schema v19) needs no confirmation. Holdings are checked by units and are left out of the rupee balances.
+- A clean start writes one `closed_periods` row with `unchecked` set, covering everything after the last close (or since 1900) up to the chosen month end. Its hash also covers the figures that were given.
 
 ## 11. Capital gains and tax estimate (the P20 capital-gains part)
 

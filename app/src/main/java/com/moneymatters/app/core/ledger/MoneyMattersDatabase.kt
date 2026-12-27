@@ -120,10 +120,10 @@ class MergeCapitalGainsV18 : AutoMigrationSpec {
         AccountEntity::class, TransactionEntity::class, PostingEntity::class, AuditLogEntity::class,
         HoldingEntity::class, LotEntity::class, LotConsumptionEntity::class, PriceEntity::class,
         FixedDepositEntity::class, SipPlanEntity::class, CorporateActionEntity::class, PendingAllotmentEntity::class, SipSkipEntity::class, PriceFetchLogEntity::class,
-        ClosedPeriodEntity::class, CreditCardEntity::class, RecurringRuleEntity::class, BudgetEntity::class, LoanEntity::class, LoanPaymentEntity::class,
+        ClosedPeriodEntity::class, StatementCheckEntity::class, CreditCardEntity::class, RecurringRuleEntity::class, BudgetEntity::class, LoanEntity::class, LoanPaymentEntity::class,
         MarketBarEntity::class, WatchlistEntity::class, AlertRuleEntity::class, AlertEventEntity::class, SavedScreenEntity::class,
     ],
-    version = 18,
+    version = 19,
     autoMigrations = [
         // v2: account kind; decision, plan and payment-method tags on transactions. All nullable.
         AutoMigration(from = 1, to = 2),
@@ -159,6 +159,8 @@ class MergeCapitalGainsV18 : AutoMigrationSpec {
         AutoMigration(from = 16, to = 17),
         // v18: one capital gains category; a moved leg remembers the one it was booked under.
         AutoMigration(from = 17, to = 18, spec = MergeCapitalGainsV18::class),
+        // v19: deposits carry on from the value a statement confirmed; statement checks are kept; a close can be a clean start.
+        AutoMigration(from = 18, to = 19),
     ],
 )
 @TypeConverters(LedgerConverters::class)

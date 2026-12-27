@@ -6,6 +6,9 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
@@ -18,6 +21,9 @@ import androidx.test.core.app.ApplicationProvider
 import com.moneymatters.app.core.close.CloseRepository
 import com.moneymatters.app.core.invest.CapitalGainsRules
 import com.moneymatters.app.core.invest.InvestRepository
+import com.moneymatters.app.core.ledger.AccountEntity
+import com.moneymatters.app.core.ledger.AccountKind
+import com.moneymatters.app.core.ledger.AccountType
 import com.moneymatters.app.core.ledger.LedgerRepository
 import com.moneymatters.app.core.ledger.MoneyMattersDatabase
 import com.moneymatters.app.core.profile.ProfileStore
@@ -29,12 +35,15 @@ import com.moneymatters.app.feature.close.CloseViewModel
 import com.moneymatters.app.feature.invest.InvestViewModel
 import com.moneymatters.app.feature.quickadd.QuickAddPrefs
 import com.moneymatters.app.feature.quickadd.QuickAddViewModel
+import com.moneymatters.app.core.reconcile.ReconcileRepository
+import com.moneymatters.app.feature.reconcile.ReconcileViewModel
 import com.moneymatters.app.feature.settings.AiSettingsStore
 import com.moneymatters.app.feature.settings.SettingsPrefs
 import com.moneymatters.app.feature.settings.SettingsViewModel
 import com.moneymatters.app.feature.widget.LaunchTarget
 import com.moneymatters.app.ui.theme.MoneyMattersTheme
 import java.time.LocalDate
+import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import androidx.compose.ui.test.onRoot
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -108,6 +117,31 @@ class MoneyMattersAppNavigationTest {
         compose.onNodeWithContentDescription("Back").performClick()
         compose.onNodeWithText("Net worth").assertIsDisplayed()
         compose.onNodeWithText("Home").assertIsDisplayed()
+    }
+
+    @Test fun `reconciling opens over the account, and adding a missing entry comes back to it`() {
+        val db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), MoneyMattersDatabase::class.java).allowMainThreadQueries().build()
+        val ledger = LedgerRepository(db)
+        val invest = InvestRepository(db, ledger, CapitalGainsRules(listOf(CapitalGainsRules.Entry(LocalDate.of(2018, 4, 1), 12, 24))))
+        // The sample account's own id, so the page finds it in this database.
+        val id = SampleBooks.state.ledgers.values.first { it.accountName == "HDFC Bank" }.accountId
+        runBlocking { db.ledgerDao().insertAccount(AccountEntity(id, "HDFC Bank", AccountType.Asset, kind = AccountKind.Bank)) }
+        val reconcile = ReconcileViewModel(ledger, invest, ReconcileRepository(ledger, invest))
+        compose.setContent {
+            MoneyMattersTheme { MoneyMattersApp(SampleBooks.state, quickAddModel(), quickAddPrefs(), settingsModel(), investModel(), closeModel(), reconcile = reconcile) }
+        }
+        compose.onAllNodesWithText("View all")[0].performClick()
+        compose.onAllNodesWithText("HDFC Bank").onLast().performClick()
+        compose.onNodeWithText("Reconcile").performClick()
+        compose.waitUntil(5_000) { compose.onAllNodes(hasTestTag("statement")).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("statement").performTextInput("500")
+        compose.onNodeWithText("Missing entry").performClick()
+        compose.onNodeWithText("Add the entry").performScrollTo().performClick()
+        compose.onNodeWithTag("statement").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithTag("statement").assertTextContains("500")
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText("Current balance").assertIsDisplayed()
     }
 
     @Test fun `tapping Quick add opens the entry screen and back returns to the tab bar`() {

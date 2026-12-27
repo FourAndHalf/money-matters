@@ -71,6 +71,7 @@ data class HoldingRow(
     /** What the latest day's price changed this holding by; null when there is nothing to compare it with. */
     val move: Paise? = null,
     val movePercent: Double? = null,
+    val accountId: String = "",
 ) {
     /** The price is missing, old, or needs a look: the only time a list says anything about it. */
     val priceNeedsLook: Boolean get() = priceTag.tone != Tone.Positive && priceTag.tone != Tone.Info
@@ -214,6 +215,8 @@ data class DepositDetail(
     val matured: Boolean,
     val closedLabel: String?,
     val payout: Paise?,
+    /** "₹1,04,315.00 on 30 Nov 2026": the last value a statement gave. */
+    val confirmedLabel: String? = null,
 )
 
 fun formatPercent(fraction: Double): String = String.format(Locale.ROOT, "%+.2f%%", fraction * 100)
@@ -342,6 +345,7 @@ private fun rowFor(v: HoldingValuation, accountName: String, today: LocalDate, m
     val gain = v.gain
     return HoldingRow(
         id = v.holding.id,
+        accountId = v.holding.accountId,
         name = accountName,
         symbol = symbol,
         unitsLabel = formatUnits(v.units),
@@ -513,6 +517,7 @@ private fun depositDetail(v: DepositValuation, row: DepositRow, today: LocalDate
         matured = v.daysToMaturity <= 0,
         closedLabel = d.closedOn?.let { LocalDate.parse(it).format(DayMonthYear) },
         payout = d.payoutPaise?.let(::Paise),
+        confirmedLabel = d.confirmedOn?.let { "${Paise(d.confirmedValuePaise ?: 0).formatInr(showPaise = true)} on ${LocalDate.parse(it).format(DayMonthYear)}" },
     )
 }
 

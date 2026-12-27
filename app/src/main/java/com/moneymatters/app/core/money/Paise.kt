@@ -10,6 +10,8 @@ value class Paise(val value: Long) : Comparable<Paise> {
     operator fun unaryMinus() = Paise(-value)
     override fun compareTo(other: Paise) = value.compareTo(other.value)
 
+    fun abs() = Paise(abs(value))
+
     val isNegative get() = value < 0
 
     companion object {

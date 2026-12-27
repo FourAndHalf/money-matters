@@ -10,6 +10,7 @@ import androidx.compose.ui.test.performClick
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.moneymatters.app.core.close.BalanceLine
 import com.moneymatters.app.core.close.CheckFix
 import com.moneymatters.app.core.close.CheckItem
 import com.moneymatters.app.core.close.CloseRepository
@@ -75,6 +76,28 @@ class CloseScreenTest {
         }
         // The heading and the button both carry the name; the hint text only shows while the button is off.
         compose.onAllNodesWithText("Close October 2026").assertCountEquals(2)
+    }
+
+    @Test fun `a backlog offers a clean start, and each balance can be checked or confirmed`() {
+        val state = CloseState(
+            october, listOf(CheckItem("No drafts", true, "Every entry is booked")), backlog = 7,
+            balances = listOf(BalanceRow(BalanceLine("bank", "HDFC Bank", 48_915.rupees), false), BalanceRow(BalanceLine("ppf", "PPF", 90_000.rupees), true)),
+            history = listOf(ClosedRow("Up to 31 Aug 2026", "Clean start", "ab12cd34ef56", true, null, unchecked = true)),
+        )
+        var started = false
+        var checked: String? = null
+        compose.setContent {
+            MoneyMattersTheme {
+                CloseScreen(state, "", null, onTypedName = {}, onBack = {}, onConfirm = {}, onConfirmAll = {}, onReconcile = {}, onPostInterest = {}, onOpenPrices = {}, onClose = {}, onCheck = { checked = it }, onCleanStart = { started = true })
+            }
+        }
+        compose.onNodeWithText("7 months are still open").assertIsDisplayed()
+        compose.onNodeWithText("Start clean from a date").performClick()
+        assertTrue(started)
+        compose.onNodeWithText("Check").performClick()
+        assertEquals("bank", checked)
+        compose.onNodeWithText("Not checked").assertIsDisplayed()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/close_backlog.png")
     }
 
     @Test fun `closed months are listed with their hash and a changed one is flagged`() {

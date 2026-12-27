@@ -52,6 +52,8 @@ import com.moneymatters.app.feature.accounts.AddAccountScreen
 import com.moneymatters.app.feature.accounts.EditCardScreen
 import com.moneymatters.app.feature.books.BooksState
 import com.moneymatters.app.feature.budgets.BudgetsViewModel
+import com.moneymatters.app.feature.close.CleanStartScreen
+import com.moneymatters.app.feature.close.CleanStartViewModel
 import com.moneymatters.app.feature.close.CloseScreen
 import com.moneymatters.app.feature.close.CloseViewModel
 import com.moneymatters.app.feature.dashboard.NeedsYouItem
@@ -137,14 +139,15 @@ private sealed class AppRoute(val depth: Int, val isModal: Boolean = false, val 
     data object Close : AppRoute(depth = 2)
     data class TransactionDetail(val id: String) : AppRoute(depth = 1)
     data class AccountLedger(val id: String) : AppRoute(depth = 1)
-    data class Reconcile(val accountId: String) : AppRoute(depth = 2)
+    data class Reconcile(val accountId: String) : AppRoute(depth = 3)
+    data object CleanStart : AppRoute(depth = 3)
     data class HoldingDetail(val id: String) : AppRoute(depth = 1)
     data class DepositDetail(val id: String) : AppRoute(depth = 1)
     data class SipDetail(val id: String) : AppRoute(depth = 1)
     data object Prices : AppRoute(depth = 1)
     data object Gains : AppRoute(depth = 1)
     data object Markets : AppRoute(depth = 1)
-    data object QuickAdd : AppRoute(depth = 3, isModal = true, fromFab = true)
+    data object QuickAdd : AppRoute(depth = 4, isModal = true, fromFab = true)
     data object EditEntry : AppRoute(depth = 3, isModal = true)
     data object AddAccount : AppRoute(depth = 3, isModal = true, fromFab = true)
     data object EditCard : AppRoute(depth = 3, isModal = true)
@@ -158,7 +161,7 @@ private const val RECEDE_ALPHA = 0.45f
 /** App shell: canvas, current tab, Quick Add and the floating bottom bar. */
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
-fun MoneyMattersApp(books: BooksState, quickAdd: QuickAddViewModel, quickAddPrefs: QuickAddPrefs, settings: SettingsViewModel, invest: InvestViewModel, closeModel: CloseViewModel, launchTarget: LaunchTarget? = null, onLaunchHandled: () -> Unit = {}, recurring: RecurringViewModel? = null, budgets: BudgetsViewModel? = null, reconcile: ReconcileViewModel? = null, reports: ReportsViewModel? = null, loans: LoansViewModel? = null, market: MarketViewModel? = null) {
+fun MoneyMattersApp(books: BooksState, quickAdd: QuickAddViewModel, quickAddPrefs: QuickAddPrefs, settings: SettingsViewModel, invest: InvestViewModel, closeModel: CloseViewModel, launchTarget: LaunchTarget? = null, onLaunchHandled: () -> Unit = {}, recurring: RecurringViewModel? = null, budgets: BudgetsViewModel? = null, reconcile: ReconcileViewModel? = null, reports: ReportsViewModel? = null, loans: LoansViewModel? = null, market: MarketViewModel? = null, cleanStart: CleanStartViewModel? = null) {
     val accounts = books.accounts
     val ledgers = books.ledgers
     val transactions = books.transactions
@@ -177,7 +180,13 @@ fun MoneyMattersApp(books: BooksState, quickAdd: QuickAddViewModel, quickAddPref
     var showGains by rememberSaveable { mutableStateOf(false) }
     var showMarkets by rememberSaveable { mutableStateOf(false) }
     var showClose by rememberSaveable { mutableStateOf(false) }
-    var showReconcile by rememberSaveable { mutableStateOf(false) }
+    var reconcileId by rememberSaveable { mutableStateOf<String?>(null) }
+    var showCleanStart by rememberSaveable { mutableStateOf(false) }
+    // Restored after the system closed the app: the page is still named here, but its model starts empty.
+    LaunchedEffect(Unit) { reconcileId?.let { if (reconcile?.isOpen == false) reconcile.open(it) } }
+    fun check(accountId: String, on: LocalDate? = null) {
+        if (reconcile != null) { reconcile.open(accountId, on); reconcileId = accountId }
+    }
     var showAddAccount by rememberSaveable { mutableStateOf(false) }
     var investOverlay by rememberSaveable { mutableStateOf<InvestOverlay?>(null) }
     val investState = invest.state.collectAsState().value
@@ -185,7 +194,7 @@ fun MoneyMattersApp(books: BooksState, quickAdd: QuickAddViewModel, quickAddPref
     LaunchedEffect(launchTarget) {
         val target = launchTarget ?: return@LaunchedEffect
         openAccountId = null; openTransactionId = null; openHoldingId = null; openDepositId = null; openSipId = null
-        showSettings = false; moreSection = null; showClose = false; showPrices = false; showGains = false; showMarkets = false; showAddAccount = false
+        showSettings = false; moreSection = null; showClose = false; reconcileId = null; showCleanStart = false; showPrices = false; showGains = false; showMarkets = false; showAddAccount = false
         investOverlay = null
         when (target) {
             LaunchTarget.AddEntry -> showQuickAdd = true
@@ -216,6 +225,8 @@ fun MoneyMattersApp(books: BooksState, quickAdd: QuickAddViewModel, quickAddPref
 
         val route: AppRoute = when {
             settings.cardEdit != null -> AppRoute.EditCard
+            // Over whatever page it was opened from; Quick Add opens over it, for an entry the statement shows and the books don't.
+            reconcileId != null && reconcile != null -> if (showQuickAdd) AppRoute.QuickAdd else AppRoute.Reconcile(reconcileId!!)
             showAddAccount -> AppRoute.AddAccount
             investOverlay == InvestOverlay.Add -> AppRoute.InvestModal(InvestOverlay.Add)
             investOverlay == InvestOverlay.Trade -> AppRoute.InvestModal(InvestOverlay.Trade)
@@ -235,11 +246,11 @@ fun MoneyMattersApp(books: BooksState, quickAdd: QuickAddViewModel, quickAddPref
             openDeposit != null -> AppRoute.DepositDetail(openDepositId!!)
             investOverlay == InvestOverlay.Allot -> AppRoute.InvestModal(InvestOverlay.Allot)
             openHolding != null -> AppRoute.HoldingDetail(openHoldingId!!)
-            openLedger != null && showReconcile && reconcile != null -> AppRoute.Reconcile(openAccountId!!)
             openLedger != null -> AppRoute.AccountLedger(openAccountId!!)
             quickAdd.editForm != null -> AppRoute.EditEntry
             openTransaction != null -> AppRoute.TransactionDetail(openTransactionId!!)
             showQuickAdd -> AppRoute.QuickAdd
+            showClose && showCleanStart && cleanStart != null -> AppRoute.CleanStart
             showClose -> AppRoute.Close
             showSettings -> AppRoute.Settings
             moreSection != null -> AppRoute.More(moreSection!!)
@@ -458,6 +469,7 @@ fun MoneyMattersApp(books: BooksState, quickAdd: QuickAddViewModel, quickAddPref
                                 dep,
                                 onBack = { openDepositId = null },
                                 onPostInterest = { invest.postInterest(dep.row.accountId) },
+                                onCheck = { check(dep.row.accountId) },
                                 onClose = { invest.startClose(dep.row.accountId); investOverlay = InvestOverlay.CloseDeposit },
                                 onEdit = { invest.startEditDeposit(dep.row.accountId) { investOverlay = InvestOverlay.EditDeposit } },
                                 onDelete = { invest.deleteDeposit(dep.row.accountId) { openDepositId = null } },
@@ -484,15 +496,29 @@ fun MoneyMattersApp(books: BooksState, quickAdd: QuickAddViewModel, quickAddPref
                                 onEditTrade = { id -> invest.startEditTrade(id) { investOverlay = InvestOverlay.Trade } },
                                 onDeleteTrade = invest::deleteTrade,
                                 onDeleteIncome = invest::deleteIncome,
+                                onCheck = { check(holding.row.accountId) },
                                 error = invest.manageError,
                             )
                         }
                     }
                     // Drilling into an account, a transaction or Quick Add hides the tab bar.
                     is AppRoute.Reconcile -> if (reconcile != null) {
-                        val back = { showReconcile = false; reconcile.close() }
+                        val back = { reconcileId = null; reconcile.close() }
                         BackHandler(enabled = isActive, onBack = back)
-                        ReconcileScreen(reconcile, onBack = back)
+                        ReconcileScreen(
+                            reconcile, onBack = back,
+                            onDone = { message -> back(); toast.show(message) },
+                            onAddEntry = { showQuickAdd = true },
+                            onOpenHolding = { id -> back(); showClose = false; openHoldingId = id },
+                        )
+                    }
+                    AppRoute.CleanStart -> if (cleanStart != null) {
+                        BackHandler(enabled = isActive) { showCleanStart = false }
+                        CleanStartScreen(
+                            cleanStart, onBack = { showCleanStart = false },
+                            onDone = { message -> showCleanStart = false; toast.show(message) },
+                            onBackup = { showCleanStart = false; showClose = false; showSettings = false; moreSection = MoreSection.Backup },
+                        )
                     }
                     is AppRoute.AccountLedger -> {
                         val live = ledgers[activeRoute.id]
@@ -502,7 +528,7 @@ fun MoneyMattersApp(books: BooksState, quickAdd: QuickAddViewModel, quickAddPref
                             BackHandler(enabled = isActive) { openAccountId = null }
                             AccountLedgerScreen(
                                 ledger, onBack = { openAccountId = null },
-                                onReconcile = { if (reconcile != null) { reconcile.open(ledger.accountId); showReconcile = true } },
+                                onReconcile = { check(ledger.accountId) },
                             )
                         }
                     }
@@ -560,6 +586,8 @@ fun MoneyMattersApp(books: BooksState, quickAdd: QuickAddViewModel, quickAddPref
                                 onClose = closeModel::closeMonth,
                                 onBookRecurring = closeModel::bookRecurring,
                                 onConfirmUnits = closeModel::confirmUnits,
+                                onCheck = { id -> check(id, closeState.period?.end) },
+                                onCleanStart = { showCleanStart = true },
                             )
                         }
                     }

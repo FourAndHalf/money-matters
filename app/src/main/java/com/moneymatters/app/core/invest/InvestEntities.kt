@@ -132,6 +132,9 @@ data class FixedDepositEntity(
     val closedOn: String? = null,
     val payoutPaise: Long? = null,
     val closeTransactionId: String? = null,
+    /** The value (principal and interest) a statement gave, and its day. Interest after it is worked out from there, so a rate that changes later never disturbs what came before. */
+    val confirmedOn: String? = null,
+    val confirmedValuePaise: Long? = null,
 )
 
 @Entity(

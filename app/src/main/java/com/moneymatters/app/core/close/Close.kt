@@ -19,6 +19,7 @@ import com.moneymatters.app.core.recurring.RecurringRuleEntity
 import com.moneymatters.app.core.recurring.dueDates
 import com.moneymatters.app.core.ledger.TransactionStatus
 import com.moneymatters.app.core.money.Paise
+import com.moneymatters.app.core.money.Units
 import com.moneymatters.app.core.money.formatInr
 import java.security.MessageDigest
 import java.time.LocalDate
@@ -90,36 +91,45 @@ const val MONTH_END_PRICE_DAYS = 8L
 /** A real-world account the investor confirms against their statement before the month closes. */
 data class BalanceLine(val accountId: String, val name: String, val balance: Paise)
 
+/** Whether [accountId] has agreed with a statement from the end of [period] or later. */
+fun checkedBy(ledger: LedgerSnapshot, accountId: String, period: Period): Boolean = ledger.checkedUpTo(accountId)?.isBefore(period.end) == false
+
 private fun bookedIn(ledger: LedgerSnapshot, period: Period) =
     ledger.transactions.filter { it.status != TransactionStatus.Draft && it.status != TransactionStatus.PriorPeriodAdjustment && LocalDate.parse(it.date) in period }
 
-/** Asset and liability accounts that moved during the period, with their booked balance at its end. */
+/** Asset and liability accounts that moved during the period, with their booked balance at its end. Stocks and funds are left out: their statement shows units, not what was paid. */
 fun balanceLines(ledger: LedgerSnapshot, period: Period): List<BalanceLine> {
     val datesById = ledger.transactions.filter { it.status != TransactionStatus.Draft }.associate { it.id to LocalDate.parse(it.date) }
     val activeIds = bookedIn(ledger, period).map { it.id }.toSet()
     val touched = ledger.postings.filter { it.transactionId in activeIds }.map { it.accountId }.toSet()
-    return ledger.accounts.filter { it.id in touched && (it.type == AccountType.Asset || it.type == AccountType.Liability) }.sortedBy { it.name }.map { account ->
+    return ledger.accounts.filter { it.id in touched && it.id !in ledger.holdingAccountIds && (it.type == AccountType.Asset || it.type == AccountType.Liability) }.sortedBy { it.name }.map { account ->
         val balance = ledger.postings.filter { it.accountId == account.id && (datesById[it.transactionId]?.let { d -> !d.isAfter(period.end) } == true) }
             .sumOf { (it.debitPaise ?: 0) - (it.creditPaise ?: 0) }
         BalanceLine(account.id, account.name, Paise(balance))
     }
 }
 
+/** [saleDates] is every entry's date. A lot counts from the entry that made it: a split keeps the old purchase date but only exists from its own day. */
 private fun unitsAt(holding: HoldingEntity, invest: InvestSnapshot, saleDates: Map<String, LocalDate>, end: LocalDate): Long {
-    val lots = invest.lots.filter { it.holdingId == holding.id && !LocalDate.parse(it.acquiredOn).isAfter(end) }
+    val lots = invest.lots.filter { it.holdingId == holding.id && !LocalDate.parse(it.acquiredOn).isAfter(end) && saleDates[it.sourceTransactionId]?.isAfter(end) != true }
     val lotIds = lots.map { it.id }.toSet()
     val sold = invest.consumptions.filter { it.lotId in lotIds && saleDates[it.saleTransactionId]?.isAfter(end) == false }.sumOf { it.units }
     return lots.sumOf { it.units } - sold
 }
 
+/** What the books hold of [holding] at the end of [date], as its statement would show it. */
+fun unitsHeldOn(ledger: LedgerSnapshot, invest: InvestSnapshot, holding: HoldingEntity, date: LocalDate): Units =
+    Units(unitsAt(holding, invest, ledger.transactions.associate { it.id to LocalDate.parse(it.date) }, date))
+
 /** Open deposits whose interest to the end of the period isn't in the ledger yet, with the amount owed. */
 fun owingDeposits(ledger: LedgerSnapshot, invest: InvestSnapshot, period: Period): List<Pair<String, Paise>> {
     val datesById = ledger.transactions.filter { it.status != TransactionStatus.Draft }.associate { it.id to LocalDate.parse(it.date) }
     return invest.fixedDeposits.filter { fd ->
-        !LocalDate.parse(fd.startDate).isAfter(period.end) && (fd.closedOn == null || LocalDate.parse(fd.closedOn).isAfter(period.end))
+        // One paid out since had all its interest booked then, and can't take more.
+        fd.closedOn == null && !LocalDate.parse(fd.startDate).isAfter(period.end)
     }.mapNotNull { fd ->
         val balance = ledger.postings.filter { it.accountId == fd.accountId && datesById[it.transactionId]?.isAfter(period.end) == false }.sumOf { (it.debitPaise ?: 0) - (it.creditPaise ?: 0) }
-        depositValuation(fd.copy(closedOn = null), Paise(balance), period.end).let { v -> (v.accruedInterest - v.postedInterest).takeIf { it.value > 0 }?.let { fd.accountId to it } }
+        depositValuation(fd, Paise(balance), period.end).let { v -> (v.accruedInterest - v.postedInterest).takeIf { it.value > 0 }?.let { fd.accountId to it } }
     }
 }
 
@@ -139,7 +149,8 @@ private fun isUsable(price: com.moneymatters.app.core.invest.PriceEntity?, end: 
 
 /**
  * The close checklist for [period], live from the same snapshots as the rest of the app (plan.html → P17).
- * [confirmed] holds the accounts whose balance the investor has confirmed in this session.
+ * [confirmed] holds the accounts whose balance the investor has confirmed in this session; one that has agreed with a
+ * statement from the month's end or later needs no second look.
  */
 fun buildChecklist(ledger: LedgerSnapshot, invest: InvestSnapshot, period: Period, today: LocalDate, confirmed: Set<String>, extras: ChecklistExtras = ChecklistExtras()): Checklist {
     val items = mutableListOf<CheckItem>()
@@ -179,10 +190,11 @@ fun buildChecklist(ledger: LedgerSnapshot, invest: InvestSnapshot, period: Perio
     )
 
     val held = heldWithPrice(ledger, invest, period.end)
+    val unitsOk = extras.unitsConfirmed || held.all { checkedBy(ledger, it.first.accountId, period) }
     if (held.isNotEmpty()) items += CheckItem(
-        "Holding units checked", extras.unitsConfirmed,
-        if (extras.unitsConfirmed) "Units checked against your broker or CAS statement" else "Check ${held.size} ${if (held.size == 1) "holding's" else "holdings'"} units against your broker or CAS statement",
-        if (extras.unitsConfirmed) CheckFix.None else CheckFix.Units,
+        "Holding units checked", unitsOk,
+        if (unitsOk) "Units checked against your broker or CAS statement" else "Check ${held.size} ${if (held.size == 1) "holding's" else "holdings'"} units against your broker or CAS statement",
+        if (unitsOk) CheckFix.None else CheckFix.Units,
     )
     val unpriced = held.filter { !isUsable(it.third, period.end) }
     items += CheckItem(
@@ -203,7 +215,7 @@ fun buildChecklist(ledger: LedgerSnapshot, invest: InvestSnapshot, period: Perio
     )
 
     val lines = balanceLines(ledger, period)
-    val unconfirmed = lines.count { it.accountId !in confirmed }
+    val unconfirmed = lines.count { it.accountId !in confirmed && !checkedBy(ledger, it.accountId, period) }
     items += CheckItem("Balances confirmed", unconfirmed == 0, "${lines.size - unconfirmed} of ${lines.size} account balances confirmed", if (unconfirmed == 0) CheckFix.None else CheckFix.Confirm)
 
     val toReconcile = bookedIn(ledger, period).count { it.status == TransactionStatus.Posted }

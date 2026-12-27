@@ -35,11 +35,12 @@ class InvestRepository(
 
     /** Every holding, lot, sale and price at one moment, re-read after any investment write. */
     fun snapshot(): Flow<InvestSnapshot> =
-        database.invalidationTracker.createFlow("holdings", "lots", "lot_consumptions", "prices", "corporate_actions", "pending_allotments", "fixed_deposits", "sip_plans", "sip_skips", "price_fetch_log").map {
-            database.withTransaction {
-                InvestSnapshot(dao.getAllHoldings(), dao.getAllLots(), dao.getAllConsumptions(), dao.getAllPrices(), dao.getAllCorporateActions(), dao.getAllPending(), dao.getAllFixedDeposits(), dao.getAllSipPlans(), dao.getAllSipSkips(), dao.getAllFetchLog())
-            }
-        }
+        database.invalidationTracker.createFlow("holdings", "lots", "lot_consumptions", "prices", "corporate_actions", "pending_allotments", "fixed_deposits", "sip_plans", "sip_skips", "price_fetch_log").map { read() }
+
+    /** The same, as it is now (see [LedgerRepository.read]). */
+    suspend fun read(): InvestSnapshot = database.withTransaction {
+        InvestSnapshot(dao.getAllHoldings(), dao.getAllLots(), dao.getAllConsumptions(), dao.getAllPrices(), dao.getAllCorporateActions(), dao.getAllPending(), dao.getAllFixedDeposits(), dao.getAllSipPlans(), dao.getAllSipSkips(), dao.getAllFetchLog())
+    }
 
     /**
      * Finds a holding by ISIN, then symbol (then, for a fund with no symbol, by its name), or creates it
@@ -282,12 +283,43 @@ class InvestRepository(
 
     /**
      * Books the interest earned to [asOf] (capped at maturity) that the ledger doesn't hold yet, as income.
-     * A deposit's posted interest is its balance above principal, so this is always the exact top-up.
+     * A deposit's posted interest is its balance above principal on that day, so this is always the exact top-up. Interest
+     * already booked for later days is then brought back in line (see [settleLater]).
      */
     suspend fun accrueInterest(depositAccountId: String, asOf: LocalDate): Paise = ledger.inTransaction {
         val deposit = requireOpenDeposit(depositAccountId)
-        val valuation = depositValuation(deposit, ledger.accountBalance(depositAccountId), asOf)
-        postInterestAdjustment(deposit, valuation.accruedInterest - valuation.postedInterest, asOf)
+        val owed = Paise(deposit.principalPaise) + deposit.interestTo(asOf) - ledger.balanceOn(depositAccountId, asOf)
+        if (owed != Paise.Zero) {
+            postInterestAdjustment(deposit, owed, asOf)
+            settleLater(deposit, asOf)
+        }
+        owed
+    }
+
+    /**
+     * Sets a deposit to what its statement says it was worth on [date], principal included. What the books are short of
+     * (or over) is booked as interest that day, and later interest starts from the confirmed value. Returns what was booked.
+     */
+    suspend fun confirmDeposit(depositAccountId: String, date: LocalDate, value: Paise): Paise = ledger.inTransaction {
+        val deposit = requireOpenDeposit(depositAccountId)
+        require(value.value >= deposit.principalPaise) { "That is less than the amount deposited" }
+        require(!date.isBefore(LocalDate.parse(deposit.startDate))) { "That is before the deposit started" }
+        deposit.confirmedOn?.let { require(!date.isBefore(LocalDate.parse(it))) { "This deposit was already confirmed on a later day" } }
+        val gap = value - ledger.balanceOn(depositAccountId, date)
+        postInterestAdjustment(deposit, gap, date)
+        val confirmed = deposit.copy(confirmedOn = date.toString(), confirmedValuePaise = value.value)
+        dao.updateFixedDeposit(confirmed)
+        settleLater(confirmed, date)
+        gap
+    }
+
+    /** Interest was booked for [date] while later interest already stood: the difference is taken back (or added) on the day of the last entry, so nothing counts twice. */
+    private suspend fun settleLater(deposit: FixedDepositEntity, date: LocalDate) {
+        // A confirmed day is settled on its own as well, so the books still show what the statement did.
+        val days = listOfNotNull(deposit.confirmedOn?.let(LocalDate::parse)?.takeIf { it.isAfter(date) }, ledger.lastBookedAfter(deposit.accountId, date))
+        for (day in days.distinct().sorted()) {
+            postInterestAdjustment(deposit, Paise(deposit.principalPaise) + deposit.interestTo(day) - ledger.balanceOn(deposit.accountId, day), day)
+        }
     }
 
     /**
@@ -304,12 +336,13 @@ class InvestRepository(
             val start = LocalDate.parse(deposit.startDate)
             val maturity = LocalDate.parse(deposit.maturityDate)
             require(date.isAfter(start)) { "A deposit can't be closed before it starts" }
+            deposit.confirmedOn?.let { require(!date.isBefore(LocalDate.parse(it))) { "This deposit was confirmed on a later day, so it can't have closed before it" } }
             val principal = Paise(deposit.principalPaise)
             val posted = ledger.accountBalance(depositAccountId) - principal
             val owed = if (date.isBefore(maturity)) {
-                breakValue(principal, deposit.rateBps, deposit.compounding, start, maturity, date, deposit.penaltyBps).proceeds - principal
+                deposit.breakOn(date).proceeds - principal
             } else {
-                accruedInterest(principal, deposit.rateBps, deposit.compounding, start, date, maturity)
+                deposit.interestTo(date)
             }
             postInterestAdjustment(deposit, owed - posted, date)
             val balance = principal + owed
@@ -511,7 +544,7 @@ class InvestRepository(
         val moneyChanged = principal.value != deposit.principalPaise || start.toString() != deposit.startDate
         if (moneyChanged) {
             val openId = deposit.openTransactionId ?: throw IllegalLifecycleTransitionException("This deposit's opening entry isn't recorded, so its principal and start date can't change")
-            if (ledger.accountBalance(accountId).value != deposit.principalPaise) {
+            if (deposit.confirmedOn != null || ledger.accountBalance(accountId).value != deposit.principalPaise) {
                 throw IllegalLifecycleTransitionException("Interest has been booked on this deposit, so its principal and start date can't change")
             }
             val other = ledger.accountIdsIn(openId).first { it != accountId }

@@ -113,6 +113,21 @@ data class ClosedPeriodEntity(
     val prevHash: String,
     val hash: String,
     val snapshot: String,
+    /** A clean start: everything up to [end] was locked in one step, without checking it against statements. */
+    @ColumnInfo(defaultValue = "0") val unchecked: Boolean = false,
+)
+
+/**
+ * An account that agreed with its real statement on [date]: a balance or a deposit's value in [amountPaise] (in the account's own terms,
+ * so an amount owed is positive), or a holding's [units]. A close takes it as that account's confirmation.
+ */
+@Entity(tableName = "statement_checks", primaryKeys = ["accountId", "date"])
+data class StatementCheckEntity(
+    val accountId: String,
+    val date: String,
+    val amountPaise: Long? = null,
+    val units: Long? = null,
+    val checkedAtMillis: Long,
 )
 
 /** What a credit card has beyond its liability account: the limit it was issued with and the day its statement is cut. */

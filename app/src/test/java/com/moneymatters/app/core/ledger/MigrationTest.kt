@@ -70,7 +70,7 @@ class MigrationTest {
             assertNull(t.decision)
             assertNull(t.paymentMethod)
             assertNull(db.ledgerDao().getAccount("bank")!!.kind)
-            assertEquals(18, db.openHelper.readableDatabase.version) // 1 → 2 → … → 12 in one open
+            assertEquals(19, db.openHelper.readableDatabase.version) // 1 → 2 → … → 12 in one open
         }
         db.close()
     }
@@ -91,7 +91,7 @@ class MigrationTest {
             assertEquals(true, db.ledgerDao().getAccount("bank")!!.inNetWorth)
             assertNull(db.ledgerDao().getPostingsForTransaction("t1").first().units)
             assertNull(db.investDao().holdingForAccount("bank"))
-            assertEquals(18, db.openHelper.readableDatabase.version)
+            assertEquals(19, db.openHelper.readableDatabase.version)
         }
         db.close()
     }
@@ -110,7 +110,7 @@ class MigrationTest {
             assertEquals(180_000L, action.amountPaise)
             assertNull(action.ratioMicro)
             assertNull(action.transactionId)
-            assertEquals(18, db.openHelper.readableDatabase.version)
+            assertEquals(19, db.openHelper.readableDatabase.version)
         }
         db.close()
     }
@@ -126,7 +126,7 @@ class MigrationTest {
         runBlocking {
             assertEquals("h1", db.investDao().holdingForAccount("a1")!!.id)
             assertEquals(0, db.investDao().getAllPending().size)
-            assertEquals(18, db.openHelper.readableDatabase.version)
+            assertEquals(19, db.openHelper.readableDatabase.version)
         }
         db.close()
     }
@@ -144,7 +144,7 @@ class MigrationTest {
             assertEquals(10_000_000L, fd.principalPaise)
             assertNull(fd.closedOn)
             assertNull(fd.openTransactionId)
-            assertEquals(18, db.openHelper.readableDatabase.version)
+            assertEquals(19, db.openHelper.readableDatabase.version)
         }
         db.close()
     }
@@ -162,7 +162,7 @@ class MigrationTest {
         runBlocking {
             assertEquals(1_000_000L, db.investDao().getSipPlan("s1")!!.amountPaise)
             assertEquals(0, db.investDao().getAllSipSkips().size)
-            assertEquals(18, db.openHelper.readableDatabase.version)
+            assertEquals(19, db.openHelper.readableDatabase.version)
         }
         db.close()
     }
@@ -179,7 +179,7 @@ class MigrationTest {
         runBlocking {
             assertEquals(11_680_000L, db.investDao().getAllPrices().single().price)
             assertEquals(0, db.investDao().getAllFetchLog().size)
-            assertEquals(18, db.openHelper.readableDatabase.version)
+            assertEquals(19, db.openHelper.readableDatabase.version)
         }
         db.close()
     }
@@ -195,7 +195,7 @@ class MigrationTest {
         runBlocking {
             assertEquals("Lunch", db.ledgerDao().getTransaction("t1")!!.payee)
             assertEquals(0, db.ledgerDao().getAllClosedPeriods().size)
-            assertEquals(18, db.openHelper.readableDatabase.version)
+            assertEquals(19, db.openHelper.readableDatabase.version)
         }
         db.close()
     }
@@ -210,7 +210,7 @@ class MigrationTest {
         runBlocking {
             assertEquals("HDFC Regalia", db.ledgerDao().getAccount("c1")!!.name)
             assertEquals(0, db.ledgerDao().getAllCreditCards().size)
-            assertEquals(18, db.openHelper.readableDatabase.version)
+            assertEquals(19, db.openHelper.readableDatabase.version)
         }
         db.close()
     }
@@ -228,7 +228,7 @@ class MigrationTest {
             assertEquals("INFY", holding.symbol)
             assertEquals(null, holding.couponBps)
             assertEquals(null, holding.maturityDate)
-            assertEquals(18, db.openHelper.readableDatabase.version)
+            assertEquals(19, db.openHelper.readableDatabase.version)
         }
         db.close()
     }
@@ -248,7 +248,7 @@ class MigrationTest {
             assertEquals(Paise(-2500000), LedgerRepository(db).accountBalance("bank"))
             assertEquals("Rent", db.ledgerDao().getTransaction("t1")!!.payee)
             assertEquals(0, db.recurringDao().activeRules().size)
-            assertEquals(18, db.openHelper.readableDatabase.version)
+            assertEquals(19, db.openHelper.readableDatabase.version)
         }
         db.close()
     }
@@ -266,7 +266,7 @@ class MigrationTest {
             assertEquals("Rent", db.recurringDao().get("r1")!!.name)
             assertEquals("Expenses:Rent", db.ledgerDao().getAccount("rent")!!.name)
             assertNull(db.budgetDao().forAccount("rent"))
-            assertEquals(18, db.openHelper.readableDatabase.version)
+            assertEquals(19, db.openHelper.readableDatabase.version)
         }
         db.close()
     }
@@ -284,7 +284,7 @@ class MigrationTest {
             assertEquals(1500000L, db.budgetDao().forAccount("food")!!.amountPaise)
             assertEquals("Home Loan", db.ledgerDao().getAccount("loan")!!.name)
             assertNull(db.loanDao().loan("loan"))
-            assertEquals(18, db.openHelper.readableDatabase.version)
+            assertEquals(19, db.openHelper.readableDatabase.version)
         }
         db.close()
     }
@@ -304,7 +304,7 @@ class MigrationTest {
             assertNull(bank.goal)
             assertEquals(true, bank.isPinned) // what was there is kept
             assertEquals(850, db.loanDao().loan("loan")!!.rateBps)
-            assertEquals(18, db.openHelper.readableDatabase.version)
+            assertEquals(19, db.openHelper.readableDatabase.version)
         }
         db.close()
     }
@@ -371,6 +371,25 @@ class MigrationTest {
         runBlocking {
             assertEquals(listOf("HDFC Bank"), db.ledgerDao().getAllAccounts().map { it.name })
             assertEquals(emptyList<AuditLogEntity>(), LedgerRepository(db).snapshot().first().audit)
+        }
+        db.close()
+    }
+
+    @Test fun `v18 to v19 keeps deposits unconfirmed and closed months as checked`() {
+        createDatabase(18).apply {
+            execSQL("INSERT INTO accounts (id, name, type, isArchived) VALUES ('fd', 'SBI FD', 'Asset', 0)")
+            execSQL("INSERT INTO fixed_deposits (accountId, principalPaise, rateBps, compounding, startDate, maturityDate, autoRenew, penaltyBps) VALUES ('fd', 10000000, 700, 'Quarterly', '2026-01-01', '2028-01-01', 0, 100)")
+            execSQL("INSERT INTO closed_periods (start, `end`, closedAtMillis, prevHash, hash, snapshot) VALUES ('2026-09-01', '2026-09-30', 1, 'p', 'h', '')")
+            close()
+        }
+        val db = Room.databaseBuilder(context, MoneyMattersDatabase::class.java, DB).allowMainThreadQueries().build()
+        runBlocking {
+            val deposit = db.investDao().getFixedDeposit("fd")!!
+            assertEquals(null, deposit.confirmedOn)
+            assertEquals(10_000_000L, deposit.principalPaise)
+            val ledger = LedgerRepository(db).snapshot().first()
+            assertEquals(listOf(false), ledger.closedPeriods.map { it.unchecked })
+            assertEquals(0, ledger.checks.size)
         }
         db.close()
     }

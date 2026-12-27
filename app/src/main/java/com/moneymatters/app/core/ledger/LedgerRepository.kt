@@ -22,7 +22,11 @@ data class LedgerSnapshot(
     val holdingAccountIds: Set<String> = emptySet(),
     val closedPeriods: List<ClosedPeriodEntity> = emptyList(),
     val creditCards: List<CreditCardEntity> = emptyList(),
-)
+    val checks: List<StatementCheckEntity> = emptyList(),
+) {
+    /** The latest day [accountId] agreed with its statement; null if it never has. */
+    fun checkedUpTo(accountId: String): LocalDate? = checks.filter { it.accountId == accountId }.maxOfOrNull { it.date }?.let(LocalDate::parse)
+}
 
 /** The optional P04 tags on a transaction; none affect balances. */
 data class TransactionTags(val decision: DecisionKind? = null, val plan: PlanKind? = null, val paymentMethod: PaymentMethod? = null)
@@ -60,16 +64,18 @@ class LedgerRepository(
      * a snapshot never holds a transaction without its postings. Fine at personal scale; page it if it ever isn't.
      */
     fun snapshot(): Flow<LedgerSnapshot> =
-        database.invalidationTracker.createFlow("accounts", "transactions", "postings", "audit_log", "holdings", "closed_periods", "credit_cards").map {
-            database.withTransaction {
-                LedgerSnapshot(
-                    dao.getAllAccounts(), dao.getAllTransactions(), dao.getAllPostings(), dao.getAllAuditLog(),
-                    database.investDao().getAllHoldings().map { it.accountId }.toSet(),
-                    dao.getAllClosedPeriods(),
-                    dao.getAllCreditCards(),
-                )
-            }
-        }
+        database.invalidationTracker.createFlow("accounts", "transactions", "postings", "audit_log", "holdings", "closed_periods", "credit_cards", "statement_checks").map { read() }
+
+    /** The whole ledger as it is now, for a write that checks the books first: one read, with nothing left watching the tables. */
+    suspend fun read(): LedgerSnapshot = database.withTransaction {
+        LedgerSnapshot(
+            dao.getAllAccounts(), dao.getAllTransactions(), dao.getAllPostings(), dao.getAllAuditLog(),
+            database.investDao().getAllHoldings().map { it.accountId }.toSet(),
+            dao.getAllClosedPeriods(),
+            dao.getAllCreditCards(),
+            dao.getAllChecks(),
+        )
+    }
 
     suspend fun createAccount(name: String, type: AccountType, parentId: String? = null, kind: AccountKind? = null, inNetWorth: Boolean = true): String {
         val id = newId()
@@ -172,6 +178,7 @@ class LedgerRepository(
      */
     suspend fun deleteEmptyAccount(id: String) {
         check(dao.transactionIdsForAccount(id).isEmpty()) { "That account still has entries" }
+        dao.deleteChecks(id)
         dao.deleteAccount(id)
     }
 
@@ -191,6 +198,7 @@ class LedgerRepository(
         require(entries.size == opening.size) { "${account.name} has entries, so it can't be deleted; archive it instead" }
         deleteEntries(opening, "Account ${account.name} deleted")
         dao.deleteCreditCard(id)
+        dao.deleteChecks(id)
         dao.deleteAccount(id)
     }
 
@@ -249,6 +257,16 @@ class LedgerRepository(
         dao.getBookedPostingsForAccount(accountId).fold(Paise.Zero) { acc, p ->
             acc + Paise(p.debitPaise ?: 0L) - Paise(p.creditPaise ?: 0L)
         }
+
+    /** The same net, counting only what is dated on or before [date]. */
+    suspend fun balanceOn(accountId: String, date: LocalDate): Paise = Paise(dao.bookedNetUpTo(accountId, date.toString()))
+
+    /** The day of the account's last booked entry after [date]; null if nothing comes later. */
+    suspend fun lastBookedAfter(accountId: String, date: LocalDate): LocalDate? = dao.lastBookedAfter(accountId, date.toString())?.let(LocalDate::parse)
+
+    /** Records that [accountId] agreed with its statement on [date]. */
+    suspend fun recordCheck(accountId: String, date: LocalDate, amount: Paise? = null, units: Units? = null) =
+        dao.upsertCheck(StatementCheckEntity(accountId, date.toString(), amount?.value, units?.micro, now()))
 
     /** Creates a new transaction as [TransactionStatus.Draft] or [TransactionStatus.Posted]. */
     suspend fun postTransaction(
