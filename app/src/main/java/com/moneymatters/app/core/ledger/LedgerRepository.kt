@@ -356,11 +356,14 @@ class LedgerRepository(
     /** Reconciled → Locked, done in bulk by month-end close (plan.html → P17), never by hand per entry. */
     suspend fun lock(transactionId: String) = transition(transactionId, from = TransactionStatus.Reconciled, to = TransactionStatus.Locked)
 
-    /** Only a Reconciled entry can be reversed; this posts a new, inverted entry rather than deleting history. */
+    /** Only a Reconciled entry can be reversed, and only once; this posts a new, inverted entry rather than deleting history. */
     suspend fun reverse(transactionId: String, reason: String): String {
         val original = requireTransaction(transactionId)
         if (original.status != TransactionStatus.Reconciled) {
             throw IllegalLifecycleTransitionException("Cannot reverse a ${original.status} transaction; only Reconciled entries can be")
+        }
+        if (dao.reversedCount(transactionId) > 0) {
+            throw IllegalLifecycleTransitionException("This entry has already been reversed")
         }
         val invest = database.investDao()
         if (invest.pendingCountForOrder(transactionId) > 0) {

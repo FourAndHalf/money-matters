@@ -629,6 +629,7 @@ Day 1   Dr  Assets:MF:PPFAS Flexi  (123.456 u @ ₹81.00)   10,000
         <ul>
           <li><strong>Stock / MF:</strong> units, average cost, lots table (date, units, cost, holding period, short/long-term, lock-in, exit-load end), price history chart, transactions, XIRR, tax if sold today, linked goal, investment reasons</li>
           <li><strong>FD:</strong> principal, rate, compounding, maturity date and value, interest accrued so far, break-today value (after penalty), TDS, auto-renew</li>
+          <li><strong>FD principal fix:</strong> Edit deposit rewrites the opening entry only while no interest is booked and the opening isn't reconciled. After that, a new principal posts a "Principal correction" entry (deposit against the account it was paid from) plus an interest true-up to the last day interest was booked, both dated the day of the fix; reconciled entries are never edited. The start date is fixed once interest is booked.</li>
         </ul>
       </div>
 

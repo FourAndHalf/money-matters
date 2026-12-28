@@ -116,7 +116,7 @@ fun TransactionDetailScreen(
             title = "Reverse this transaction?",
             text = "This posts an equal and opposite entry. The original stays in the books, exactly as reconciled.",
             confirmLabel = "Confirm reverse",
-            onConfirm = onReverse,
+            onConfirm = { confirmingReverse = false; onReverse() },
             onDismiss = { confirmingReverse = false },
         )
     }
