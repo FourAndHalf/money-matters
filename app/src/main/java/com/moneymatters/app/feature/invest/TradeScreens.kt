@@ -24,7 +24,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import com.moneymatters.app.core.invest.FundClass
 import com.moneymatters.app.core.invest.Instrument
 import com.moneymatters.app.core.invest.TradeSide
 import com.moneymatters.app.core.ledger.AccountEntity
@@ -108,10 +107,7 @@ internal fun TradeContent(
                                 }
                             }
                             if (form.isFund) {
-                                Text("Type", style = MoneyTheme.type.labelRegular, color = MoneyTheme.colors.muted, modifier = Modifier.padding(top = 10.dp, bottom = 6.dp))
-                                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    FundClass.entries.forEach { c -> Pill(c.label(), { onChange(form.copy(fundClass = c)) }, style = if (form.fundClass == c) PillStyle.Primary else PillStyle.Secondary) }
-                                }
+                                FundTypePicker(form.fundClass, { onChange(form.copy(fundClass = it)) }, Modifier.padding(top = 10.dp))
                                 Column(Modifier.padding(top = 10.dp)) { FormField("Exit load window in days (optional)", form.exitLoadDaysText, { onChange(form.copy(exitLoadDaysText = it)) }, keyboardType = KeyboardType.Number, placeholder = "e.g. 365") }
                             }
                         }

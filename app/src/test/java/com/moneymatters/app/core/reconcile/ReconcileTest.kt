@@ -2,6 +2,8 @@ package com.moneymatters.app.core.reconcile
 
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.moneymatters.app.core.invest.CapitalGainsRules
+import com.moneymatters.app.core.invest.InvestRepository
 import com.moneymatters.app.core.ledger.AccountKind
 import com.moneymatters.app.core.ledger.AccountType
 import com.moneymatters.app.core.ledger.IllegalLifecycleTransitionException
@@ -38,7 +40,7 @@ class ReconcileTest {
     @Before fun setUp() {
         db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), MoneyMattersDatabase::class.java).allowMainThreadQueries().build()
         ledger = LedgerRepository(db)
-        repo = ReconcileRepository(ledger)
+        repo = ReconcileRepository(ledger, InvestRepository(db, ledger, CapitalGainsRules(listOf(CapitalGainsRules.Entry(LocalDate.of(2018, 4, 1), 12, 24)))))
         runBlocking {
             bank = ledger.createAccount("HDFC Bank", AccountType.Asset, kind = AccountKind.Bank)
             card = ledger.createAccount("HDFC Card", AccountType.Liability, kind = AccountKind.CreditCard)
@@ -109,7 +111,7 @@ class ReconcileTest {
         val b = post("Lunch", food, bank, 500)
         val later = post("Dinner", food, bank, 800)
 
-        val done = runBlocking { repo.finish(bank, 49_500.rupees, setOf(a, b)) }
+        val done = runBlocking { repo.finish(bank, 49_500.rupees, setOf(a, b), day) }
 
         assertEquals(2, done)
         assertEquals(TransactionStatus.Reconciled, status(a))
@@ -121,7 +123,7 @@ class ReconcileTest {
         val a = post("Salary", bank, salary, 50_000)
         val b = post("Lunch", food, bank, 500)
 
-        val e = assertThrows(ReconcileMismatchException::class.java) { runBlocking { repo.finish(bank, 49_000.rupees, setOf(a, b)) } }
+        val e = assertThrows(ReconcileMismatchException::class.java) { runBlocking { repo.finish(bank, 49_000.rupees, setOf(a, b), day) } }
 
         assertEquals((-500).rupees, e.difference)
         assertEquals(TransactionStatus.Posted, status(a))
@@ -131,7 +133,7 @@ class ReconcileTest {
     @Test fun `finishing refuses an entry that is no longer waiting`() {
         val a = post("Salary", bank, salary, 50_000)
         runBlocking { ledger.reconcile(a) }
-        assertThrows(IllegalLifecycleTransitionException::class.java) { runBlocking { repo.finish(bank, Paise.Zero, setOf(a)) } }
+        assertThrows(IllegalLifecycleTransitionException::class.java) { runBlocking { repo.finish(bank, Paise.Zero, setOf(a), day) } }
     }
 
     @Test fun `a difference on a bank account is booked to Unaccounted so the books then agree`() {

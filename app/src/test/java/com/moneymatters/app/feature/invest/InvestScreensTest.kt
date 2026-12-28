@@ -70,7 +70,7 @@ class InvestScreensTest {
     @Test fun `an empty portfolio points at the plus button`() {
         val empty = InvestState(emptyList(), 0.rupees, 0.rupees, 0.rupees, null, null, 0, emptyMap())
         compose.setContent { MoneyMattersTheme { InvestScreen(empty, onOpenHolding = {}) } }
-        compose.onNodeWithText("No stocks yet").assertIsDisplayed()
+        compose.onNodeWithText("Nothing invested yet").assertIsDisplayed()
         compose.onNodeWithText("Tap + to add a stock, a mutual fund or a fixed deposit.").assertIsDisplayed()
         compose.onNodeWithText("Import").assertDoesNotExist()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/invest_empty.png")
@@ -237,7 +237,7 @@ class InvestScreensTest {
         val withDeposit = state.copy(deposits = listOf(depositRow))
         var opened: String? = null
         compose.setContent { MoneyMattersTheme { InvestScreen(withDeposit, onOpenHolding = {}, onOpenDeposit = { opened = it }) } }
-        compose.onNodeWithText("Fixed deposits").assertIsDisplayed()
+        compose.onNodeWithText("Fixed deposits").performClick()
         compose.onNodeWithText("Matures in 21 days").assertIsDisplayed()
         compose.onNodeWithText("HDFC FD 1").performClick()
         assertEquals("d1", opened)
@@ -309,7 +309,8 @@ class InvestScreensTest {
         var added = false
         val withSip = state.copy(sips = listOf(sipRow, sipRow.copy(planId = "s2", fundName = "Index Fund", missedCount = 0, dueCount = 0)), hasFunds = true)
         compose.setContent { MoneyMattersTheme { InvestScreen(withSip, onOpenHolding = {}, onNewSip = { added = true }, onOpenSip = { opened = it }) } }
-        compose.onNodeWithText("SIPs").assertIsDisplayed()
+        compose.onNodeWithText("2 SIPs · 1 missed · 2 due").assertIsDisplayed() // says so while folded
+        compose.onNodeWithText("SIPs").performClick()
         compose.onNodeWithText("1 missed").assertIsDisplayed()
         compose.onNodeWithText("On track").assertIsDisplayed()
         compose.onNodeWithText("PPFAS Flexi Cap").performClick()
@@ -459,6 +460,7 @@ class InvestScreensTest {
                 InvestScreen(state.copy(analytics = analytics), onOpenHolding = {}, onNudgeTarget = { nudged += it })
             }
         }
+        compose.onNodeWithText("Allocation").performClick()
         compose.onNodeWithText("Equity target 60%").assertIsDisplayed()
         compose.onNodeWithText("Equity is 10.0 points above your 60% target").assertIsDisplayed()
         compose.onNodeWithText("62.0% of equity").assertIsDisplayed()
@@ -485,10 +487,10 @@ class InvestScreensTest {
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/invest_holding_chart.png")
     }
 
-    @Test fun `the portfolio shows the maturity ladder above the deposits`() {
+    @Test fun `the portfolio shows the maturity ladder`() {
         val ladder = listOf(MaturityRung("Matured", 1, 50_000.rupees, 0.5f), MaturityRung("Mar 2027", 2, 1_00_000.rupees, 1f))
         compose.setContent { MoneyMattersTheme { InvestScreen(state.copy(deposits = listOf(depositRow), ladder = ladder), onOpenHolding = {}) } }
-        compose.onNodeWithText("Maturity ladder").assertIsDisplayed()
+        compose.onNodeWithText("Maturity ladder").performClick()
         compose.onNodeWithText("3 deposits maturing, ₹1,50,000 in all").assertIsDisplayed()
         compose.onNodeWithText("Mar 2027").assertIsDisplayed()
         compose.onNodeWithText("2 deposits").assertIsDisplayed()
@@ -587,7 +589,9 @@ class InvestScreensTest {
     @Test fun `the holding edit page shows the fields that fit what it is`() {
         compose.setContent { MoneyMattersTheme { HoldingEditContent(HoldingEditForm("h1", com.moneymatters.app.core.invest.Instrument.Stock, "Infosys", "INFY"), null, false, {}, {}, {}) } }
         compose.onNodeWithText("Symbol").assertIsDisplayed()
-        compose.onNodeWithText("Type").assertDoesNotExist()
+        compose.onNodeWithText("Share").assertIsDisplayed()
+        compose.onNodeWithText("Price on 31 Jan 2018 (optional)").assertDoesNotExist()
+        compose.onNodeWithText("Exit load window in days (optional)").assertDoesNotExist()
     }
 
     @Test fun `the holding edit page for a fund offers its type and exit load, and for a bond its coupon`() {
@@ -634,5 +638,92 @@ class InvestScreensTest {
         compose.onNodeWithText("OK").performClick()
         // Confirming without moving keeps the same day, whatever the time zone.
         assertEquals(LocalDate.of(2026, 10, 20), picked)
+    }
+
+    // ---- Overall or the latest day, freshness, tax ----
+
+    private val verified = PriceTag("✓ Verified", Tone.Positive)
+    private val moved = state.copy(
+        holdings = listOf(infy.copy(move = 1_200.rupees, movePercent = 0.0101, priceTag = verified), tcs.copy(move = (-450).rupees, movePercent = -0.0083, priceTag = verified), wipro),
+        move = MoveRow("24 Dec", 750.rupees, 0.0043), pricesAsOf = "24 Dec",
+        harvest = HarvestRow("FY 2026-27", 85_000.rupees, 20_000.rupees),
+    )
+
+    @Test fun `one switch turns every gain on the page to the latest day`() {
+        compose.setContent { MoneyMattersTheme { InvestScreen(moved, onOpenHolding = {}, onRefresh = {}) } }
+        compose.onNodeWithText("Prices of 24 Dec").assertIsDisplayed()
+        compose.onNodeWithText("▲ ₹14,000 (+8.75%)").assertIsDisplayed()
+        compose.onNodeWithText("▲ ₹20,000 (+20.00%)").assertIsDisplayed()
+        compose.onNodeWithText("✓ Verified").assertDoesNotExist()
+        compose.onNodeWithText("₹20,000 more can be booked tax-free").assertIsDisplayed()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/invest_overall.png")
+        compose.onNodeWithText("24 Dec").performClick()
+        compose.onNodeWithText("▲ ₹750 (+0.43%)").assertIsDisplayed()
+        compose.onNodeWithText("▲ ₹1,200 (+1.01%)").assertIsDisplayed()
+        compose.onNodeWithText("▼ ₹450 (-0.83%)").assertIsDisplayed()
+        compose.onNodeWithText("▲ ₹20,000 (+20.00%)").assertDoesNotExist()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/invest_latest_day.png")
+    }
+
+    @Test fun `the latest day in dark`() {
+        compose.setContent { MoneyMattersTheme(darkTheme = true) { InvestScreen(moved, onOpenHolding = {}, onRefresh = {}) } }
+        compose.onNodeWithText("24 Dec").performClick()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/invest_latest_day_dark.png")
+    }
+
+    @Test fun `refreshing says so, can't be asked twice, and settles when done`() {
+        var refreshing by androidx.compose.runtime.mutableStateOf(false)
+        var asked = 0
+        compose.setContent { MoneyMattersTheme { InvestScreen(moved, onOpenHolding = {}, isRefreshing = refreshing, onRefresh = { asked++; refreshing = true }) } }
+        compose.onNodeWithContentDescription("Update prices").performClick()
+        compose.onNodeWithText("Updating prices…").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Updating prices").performClick()
+        assertEquals(1, asked)
+        refreshing = false
+        compose.waitForIdle()
+        compose.onNodeWithText("Prices of 24 Dec").assertIsDisplayed()
+    }
+
+    @Test fun `a failed update shows beside the value and opens Prices`() {
+        var opened = false
+        compose.setContent { MoneyMattersTheme { InvestScreen(moved.copy(prices = pricesState), onOpenHolding = {}, onOpenPrices = { opened = true }) } }
+        compose.onNodeWithText("⚠ Last update failed").performClick()
+        assertTrue(opened)
+    }
+
+    @Test fun `a year of gains shows the set-off, what carries on, and what the estimate leaves out`() {
+        val sale = SaleRow("t1", "1 Jun 2026", "Infosys (INFY)", "4", 3_00_000.rupees, 1_00_000.rupees, 2_00_000.rupees, "Long-term")
+        val tax = TaxRow(0.rupees, 1_60_000.rupees, 0.rupees, 12_000.rupees, 1_25_000.rupees, 1_25_000.rupees, 4_550.rupees, 0.rupees, 30_000.rupees, basis = "Income-tax Act 2025, sections 196 to 198")
+        val year = YearGains("FY 2026-27", 0.rupees, 1_60_000.rupees, 12_000.rupees, listOf(sale), tax, relief = 40_000.rupees)
+        compose.setContent { MoneyMattersTheme { GainsScreen(listOf(year), onBack = {}, harvest = null) } }
+        compose.onNodeWithText("₹2,12,000").assertIsDisplayed()
+        compose.onNodeWithText("₹1,25,000 of ₹1,25,000").assertIsDisplayed()
+        compose.onNodeWithText("Long-term loss carried on").assertIsDisplayed()
+        compose.onNodeWithText("Equity, short-term").assertDoesNotExist()
+        compose.onNodeWithText("Each sale at the rate on its day, with cess. Leaves out slab-rate gains, any surcharge or rebate. Income-tax Act 2025, sections 196 to 198.").assertIsDisplayed()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/invest_gains_tax.png")
+    }
+
+    @Test fun `the allot form offers the units the NAV works out to, and fills them in`() {
+        var form by androidx.compose.runtime.mutableStateOf(AllotForm("p1", LocalDate.of(2026, 12, 27)))
+        val expected = com.moneymatters.app.core.invest.ExpectedAllotment(LocalDate.of(2026, 12, 22), com.moneymatters.app.core.money.UnitPrice(812_345), Units(61_547_000))
+        compose.setContent { MoneyMattersTheme { AllotContent(PendingRow("p1", "PPFAS Flexi Cap", "21 Dec 2026", 5_000.rupees), form, null, { form = it }, {}, {}, expected = expected) } }
+        compose.onNodeWithText("61.547 units expected").assertIsDisplayed()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/invest_allot_expected.png")
+        compose.onNodeWithText("Use").performClick()
+        assertEquals(Units(61_547_000), form.units)
+        assertEquals(812_345L, form.nav!!.tenThousandths)
+        assertEquals(LocalDate.of(2026, 12, 22), form.date)
+    }
+
+    @Test fun `editing an old share asks what kind it is and for its 2018 price`() {
+        var form by androidx.compose.runtime.mutableStateOf(HoldingEditForm("h1", com.moneymatters.app.core.invest.Instrument.Stock, "Nippon Gold", symbol = "GOLDBEES", heldIn2018 = true))
+        compose.setContent { MoneyMattersTheme { HoldingEditContent(form, null, false, { form = it }, {}, {}) } }
+        compose.onNodeWithText("Price on 31 Jan 2018 (optional)").assertIsDisplayed()
+        compose.onNodeWithText("Gold & silver ETF").performClick()
+        assertEquals(com.moneymatters.app.core.invest.FundClass.Gold, form.etfClass)
+        compose.onNodeWithText("Gold and silver funds.").assertIsDisplayed()
+        compose.onNodeWithText("Price on 31 Jan 2018 (optional)").assertDoesNotExist() // only equity had those gains let off
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/invest_edit_etf.png")
     }
 }

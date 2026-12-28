@@ -21,19 +21,19 @@ import com.moneymatters.app.ui.theme.MoneyTheme
 
 /**
  * Tactile pointer-down scale feedback driven by [interactionSource].
- * Responds immediately on press using [MoneyMotion.Snappy] and becomes a no-op when reduced motion is enabled.
+ * Gives way at once ([MoneyMotion.Snappy]), springs back past rest on release ([MoneyMotion.Bouncy]), and becomes a no-op when reduced motion is enabled.
  */
 @Composable
 fun Modifier.pressScale(
     interactionSource: InteractionSource,
-    pressedScale: Float = 0.97f,
+    pressedScale: Float = 0.96f,
     enabled: Boolean = true,
 ): Modifier {
     if (MoneyTheme.reducedMotion) return this
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (enabled && pressed) pressedScale else 1f,
-        animationSpec = MoneyMotion.Snappy,
+        animationSpec = if (pressed) MoneyMotion.Snappy else MoneyMotion.Bouncy,
         label = "pressScale",
     )
     return this.graphicsLayer {

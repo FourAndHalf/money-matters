@@ -45,6 +45,9 @@ data class PricesState(
     val rows: List<PriceRow> = emptyList(),
     val log: List<LogRow> = emptyList(),
 ) {
+    /** A source that failed the last time it was asked. */
+    val isFailing: Boolean get() = sources.any { it.tone == Tone.Negative }
+
     val attentionCount: Int get() = rows.count { it.needsAttention }
 
     /** Holdings with a price that is verified or confirmed, with a price that needs a look, and with none at all. */
@@ -78,10 +81,14 @@ internal fun buildPrices(valued: List<HoldingValuation>, rowsById: Map<String, H
     )
 }
 
+private val BSE_STANDING_BY = SourceStatus(PriceSourceId.Bse, PriceSourceId.Bse.label, Tone.Neutral, "Standing by", "Asked when NSE has no price for something you hold")
+
 private fun sourceStatus(id: PriceSourceId, log: List<PriceFetchLogEntity>, zone: ZoneId): SourceStatus {
     fun day(millis: Long) = Instant.ofEpochMilli(millis).atZone(zone).toLocalDate().format(DayMonth)
     val entries = log.filter { it.source == id.key }.sortedWith(compareBy({ it.attemptedAt }, { it.id }))
-    val last = entries.lastOrNull() ?: return SourceStatus(id, id.label, Tone.Neutral, "Not downloaded yet", null)
+    val last = entries.lastOrNull() ?: return if (id == PriceSourceId.Bse) BSE_STANDING_BY else SourceStatus(id, id.label, Tone.Neutral, "Not downloaded yet", null)
+    // BSE is only asked when NSE falls short, so an old failure there says nothing about today.
+    if (id == PriceSourceId.Bse && log.any { it.source == PriceSourceId.Nse.key && it.ok && it.attemptedAt > last.attemptedAt }) return BSE_STANDING_BY
     if (last.ok) return SourceStatus(id, id.label, Tone.Positive, "✓ Updated ${day(last.attemptedAt)}", last.message)
     val failingSince = entries.takeLastWhile { !it.ok }.first()
     val lastSuccess = entries.lastOrNull { it.ok }

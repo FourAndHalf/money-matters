@@ -252,4 +252,21 @@ class SettingsViewModelTest {
         assertTrue(csv.contains("486.00"))
         assertEquals(3, csv.trim().lines().size) // header + 2 postings
     }
+
+    @Test fun `a name already in use is refused instead of making a second one`() = runBlocking {
+        val results = mutableListOf<String?>()
+        repeat(2) { model.addAccount("Expenses:Pets", AccountType.Expense) { results += it }; idle() }
+        assertEquals(listOf(null, "There is already one called Pets"), results)
+        assertEquals(1, db.ledgerDao().getAllAccounts().count { it.name == "Expenses:Pets" })
+    }
+
+    @Test fun `an asset saved without a kind can be made a bank, once`() = runBlocking {
+        val id = repo.createAccount("HDFC", AccountType.Asset)
+        model.setKind(id, AccountKind.Bank)
+        idle()
+        assertEquals(AccountKind.Bank, db.ledgerDao().getAccount(id)!!.kind)
+        assertTrue(runCatching { repo.setKind(id, AccountKind.Cash) }.exceptionOrNull() is IllegalArgumentException)
+        val groceries = repo.createAccount("Expenses:Food", AccountType.Expense)
+        assertTrue(runCatching { repo.setKind(groceries, AccountKind.Bank) }.exceptionOrNull() is IllegalArgumentException)
+    }
 }

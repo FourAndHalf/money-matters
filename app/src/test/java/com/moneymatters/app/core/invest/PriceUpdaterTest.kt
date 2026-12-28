@@ -224,9 +224,9 @@ class PriceUpdaterTest {
         val one = fund("Fund One", "INF000000001")
         fetcher.on(sources.amfiUrl, FetchResult.Ok(amfi.toByteArray()))
         val results = updater.refresh() // NSE has no file at all
-        assertEquals(listOf(false, true), results.map { it.ok })
+        assertEquals(listOf(false, false, true), results.map { it.ok })
         assertEquals(1, prices(one).size)
-        assertEquals(listOf("nse", "amfi"), log().map { it.source })
+        assertEquals(listOf("nse", "bse", "amfi"), log().map { it.source })
     }
 
     // ---- status rules ----
@@ -318,10 +318,10 @@ class PriceUpdaterTest {
         assertEquals(0, prices(infy).size)
     }
 
-    @Test fun `verified and manual prices go stale after eight days, whoever supplied them`() {
+    @Test fun `verified and manual prices go stale after five days, whoever supplied them`() {
         fun price(daysOld: Long, status: PriceStatus) = PriceEntity(1, "h", today.minusDays(daysOld).toString(), 1, "x", status, 0)
-        assertEquals(PriceStatus.Verified, price(8, PriceStatus.Verified).effectiveStatus(today))
-        assertEquals(PriceStatus.Stale, price(9, PriceStatus.Verified).effectiveStatus(today))
+        assertEquals(PriceStatus.Verified, price(5, PriceStatus.Verified).effectiveStatus(today))
+        assertEquals(PriceStatus.Stale, price(6, PriceStatus.Verified).effectiveStatus(today))
         assertEquals(PriceStatus.Stale, price(30, PriceStatus.Manual).effectiveStatus(today))
         assertEquals(PriceStatus.Suspicious, price(30, PriceStatus.Suspicious).effectiveStatus(today)) // other statuses are left as they are
     }
@@ -341,12 +341,174 @@ class PriceUpdaterTest {
         )
     }
 
-    @Test fun `the weekly job waits for the next Saturday 9 am`() {
-        val thursday = java.time.LocalDateTime.of(2026, 10, 22, 10, 0)
-        assertEquals(java.time.Duration.ofDays(2).minusHours(1).toMillis(), millisUntilNextSaturdayMorning(thursday))
-        val saturdayEarly = java.time.LocalDateTime.of(2026, 10, 24, 8, 0)
-        assertEquals(java.time.Duration.ofHours(1).toMillis(), millisUntilNextSaturdayMorning(saturdayEarly))
-        val saturdayLate = java.time.LocalDateTime.of(2026, 10, 24, 10, 0)
-        assertEquals(java.time.Duration.ofDays(7).minusHours(1).toMillis(), millisUntilNextSaturdayMorning(saturdayLate))
+    @Test fun `an old default address moves on with the default, a chosen one stays`() {
+        val stored = ApplicationProvider.getApplicationContext<android.content.Context>().getSharedPreferences("old_sources", android.content.Context.MODE_PRIVATE)
+        stored.edit().putString("amfi_url", "https://www.amfiindia.com/spages/NAVAll.txt").putString("nse_url_template", "https://mine/{yyyyMMdd}").commit()
+        assertEquals(PriceSources.Default.copy(nseUrlTemplate = "https://mine/{yyyyMMdd}"), PriceSourcePrefs(stored).sources())
+    }
+
+    @Test fun `prices are fetched in the evening once closes are out, and in the morning once NAVs are`() {
+        fun wait(day: Int, hour: Int, minute: Int = 0) = java.time.Duration.ofMillis(millisUntilNextPriceRun(java.time.LocalDateTime.of(2026, 10, day, hour, minute)))
+        assertEquals(java.time.Duration.ofMinutes(9 * 60 + 30), wait(22, 10))
+        assertEquals(java.time.Duration.ofMinutes(12 * 60), wait(22, 19, 30))
+        assertEquals(java.time.Duration.ofMinutes(30), wait(22, 7))
+    }
+
+    // ---- BSE, when NSE falls short ----
+
+    private fun bseUrl(date: String) = "https://bse.test/$date.CSV"
+    private val withBse = sources.copy(bseUrlTemplate = "https://bse.test/{yyyyMMdd}.CSV")
+    private fun bseUpdater(on: LocalDate = today, at: java.time.LocalTime = java.time.LocalTime.of(20, 0)) = PriceUpdater(invest, fetcher, { withBse }, { on }, { clock }, { at })
+    private fun bseFile(vararg lines: String) = FetchResult.Ok(nseCsv(*lines).toByteArray())
+
+    @Test fun `a stock NSE doesn't have is priced from BSE, and NSE isn't called failing for it`() = runBlocking {
+        val infy = stock("INFY", "INE009A01021")
+        val small = stock("SMALLCO", "INE111A01011")
+        fetcher.on(nseUrl("20261022"), FetchResult.Ok(zip(nseCsv("2026-10-22,INE009A01021,INFY,EQ,INFOSYS,1168.00"))))
+        fetcher.on(bseUrl("20261022"), bseFile("2026-10-22,INE111A01011,SMALLCO,B,SMALL CO,42.10", "2026-10-22,INE009A01021,INFY,A,INFOSYS,1167.50"))
+        val results = bseUpdater().refresh()
+        assertEquals(listOf(PriceSourceId.Nse to true, PriceSourceId.Bse to true, PriceSourceId.Amfi to true), results.map { it.source to it.ok })
+        assertEquals("bse" to 421_000L, prices(small).single().let { it.source to it.price })
+        assertEquals("nse", prices(infy).single().source) // BSE is only asked about what NSE left out
+    }
+
+    @Test fun `with NSE down, BSE prices everything that has an ISIN`() = runBlocking {
+        val infy = stock("INFY", "INE009A01021")
+        val noIsin = stock("TCS")
+        fetcher.on(nseUrl("20261022"), FetchResult.Failed(403, "Blocked (403)"))
+        fetcher.on(bseUrl("20261022"), bseFile("2026-10-22,INE009A01021,INFY,A,INFOSYS,1167.50", "2026-10-22,INE467B01029,TCS,A,TATA,2529.00"))
+        val results = bseUpdater().refresh()
+        assertEquals(listOf(false, true), results.take(2).map { it.ok })
+        assertEquals(11_675_000L, prices(infy).single().price)
+        assertEquals(0, prices(noIsin).size) // a symbol alone isn't trusted on BSE
+    }
+
+    @Test fun `BSE answers a holiday with a web page, so the day before is asked for`() = runBlocking {
+        stock("SMALLCO", "INE111A01011")
+        fetcher.on(nseUrl("20261022"), FetchResult.Failed(500, "down"))
+        fetcher.on(bseUrl("20261022"), FetchResult.Ok("<!DOCTYPE html><html>".toByteArray()))
+        fetcher.on(bseUrl("20261021"), bseFile("2026-10-21,INE111A01011,SMALLCO,B,SMALL CO,42.10"))
+        assertEquals(LocalDate.of(2026, 10, 21), bseUpdater().refresh()[1].priceDate)
+    }
+
+    @Test fun `an ISIN found through the symbol is kept, but never replaces one or duplicates another`() = runBlocking {
+        val tcs = stock("TCS")
+        fetcher.on(nseUrl("20261022"), FetchResult.Ok(zip(nseCsv("2026-10-22,INE467B01029,TCS,EQ,TATA,2529.00"))))
+        updater.refreshNse()
+        assertEquals("INE467B01029", invest.holdings().single { it.id == tcs }.isin)
+        invest.learnIsin(tcs, "INE000000000")
+        assertEquals("INE467B01029", invest.holdings().single { it.id == tcs }.isin)
+        val other = stock("TCSX")
+        invest.learnIsin(other, "INE467B01029")
+        assertNull(invest.holdings().single { it.id == other }.isin)
+    }
+
+    @Test fun `a listed bond with an ISIN gets a price, and one that didn't trade isn't reported missing`() = runBlocking {
+        fun bond(name: String, isin: String?) = runBlocking {
+            invest.findOrCreateHolding(Instrument.Bond, null, isin, name).also { invest.buy(it, LocalDate.of(2025, 1, 1), Units.whole(1), UnitPrice.rupees(1000), 1_000.rupees, bank, "Buy") }
+        }
+        val traded = bond("SGB June 2028", "IN0020200104")
+        bond("Quiet NCD", "INE000A07001")
+        val unknown = bond("No ISIN bond", null)
+        fetcher.on(nseUrl("20261022"), FetchResult.Ok(zip(nseCsv("2026-10-22,IN0020200104,SGBJUN28,GB,SGB,12440.61"))))
+        val result = updater.refreshNse()
+        assertTrue(result.ok)
+        assertEquals("Closing prices for 2026-10-22: matched 1 bond", result.message)
+        assertEquals(124_406_100L, prices(traded).single().price)
+        assertEquals(0, prices(unknown).size)
+    }
+
+    @Test fun `a sold holding is no longer priced`() = runBlocking {
+        val infy = stock("INFY", "INE009A01021")
+        invest.sell(infy, LocalDate.of(2026, 10, 1), Units.whole(10), UnitPrice.rupees(100), 1_000.rupees, bank, "Sell")
+        updater.refresh()
+        assertEquals(emptyList<String>(), fetcher.requested)
+    }
+
+    // ---- exchange-traded funds ----
+
+    @Test fun `an exchange-traded fund's type is read from its AMFI category, once`() = runBlocking {
+        val gold = stock("GOLDBEES", "INF204KB17I5")
+        val liquid = stock("LIQUIDX", "INF666M01IP5")
+        val infy = stock("INFY", "INE009A01021")
+        val file = """
+            Open Ended Schemes(Exchange Traded Funds (ETFs) - Gold ETF)
+            1;INF204KB17I5;-;Gold ETF;;;60.00;22-Oct-2026
+            Open Ended Schemes(Exchange Traded Funds (ETFs) - Other ETF)
+            2;INF666M01IP5;-;Liquid ETF;;;112.00;22-Oct-2026
+        """.trimIndent()
+        fetcher.on(sources.amfiUrl, FetchResult.Ok(file.toByteArray()))
+        assertTrue(updater.refreshAmfi().ok)
+        fun classOf(id: String) = runBlocking { invest.holdings().single { it.id == id }.fundClass }
+        assertEquals(FundClass.Gold, classOf(gold))
+        assertNull("a category that could be anything is left for you to say", classOf(liquid))
+        assertNull(classOf(infy))
+        assertEquals("the exchange prices it, not its NAV", 0, prices(gold).size)
+        invest.learnFundClass(gold, FundClass.Debt)
+        assertEquals(FundClass.Gold, classOf(gold))
+    }
+
+    // ---- only what is behind ----
+
+    private suspend fun priced(id: String, day: String, source: String) = invest.recordPrice(id, LocalDate.parse(day), UnitPrice.rupees(100), source, PriceStatus.Verified)
+
+    @Test fun `nothing is downloaded while every price is from the latest day out`() = runBlocking {
+        priced(stock("INFY", "INE009A01021"), "2026-10-22", "nse")
+        priced(fund("Fund One", "INF000000001"), "2026-10-22", "amfi")
+        var started = false
+        assertEquals(emptyList<SourceResult>(), bseUpdater().refreshIfDue { started = true })
+        assertFalse(started)
+        assertEquals(emptyList<String>(), fetcher.requested)
+    }
+
+    @Test fun `before the evening, yesterday's close is up to date`() = runBlocking {
+        priced(stock("INFY", "INE009A01021"), "2026-10-21", "nse")
+        assertEquals(0, bseUpdater(at = java.time.LocalTime.of(11, 0)).refreshIfDue().size)
+        assertTrue(bseUpdater(at = java.time.LocalTime.of(20, 0)).refreshIfDue().isNotEmpty())
+    }
+
+    @Test fun `on a Sunday, Friday's close is up to date`() = runBlocking {
+        priced(stock("INFY", "INE009A01021"), "2026-10-23", "nse")
+        assertEquals(0, bseUpdater(on = LocalDate.of(2026, 10, 25)).refreshIfDue().size)
+    }
+
+    @Test fun `only the source that is behind is asked`() = runBlocking {
+        priced(stock("INFY", "INE009A01021"), "2026-10-22", "nse")
+        priced(fund("Fund One", "INF000000001"), "2026-10-21", "amfi")
+        fetcher.on(sources.amfiUrl, FetchResult.Ok(amfi.toByteArray()))
+        assertEquals(listOf(PriceSourceId.Amfi), bseUpdater().refreshIfDue().map { it.source })
+    }
+
+    @Test fun `a source that has just answered is left alone for three hours, a lost connection for less`() = runBlocking {
+        fund("Fund One", "INF000000001")
+        val minute = 60_000L
+        fetcher.on(sources.amfiUrl, FetchResult.Failed(403, "Blocked (403)"))
+        assertEquals(1, bseUpdater().refreshIfDue().size)
+        clock += 179 * minute
+        assertEquals(0, bseUpdater().refreshIfDue().size)
+        clock += 2 * minute
+        fetcher.on(sources.amfiUrl, FetchResult.Failed(null, "Couldn't connect: timeout"))
+        assertEquals(1, bseUpdater().refreshIfDue().size)
+        clock += 10 * minute
+        assertEquals(0, bseUpdater().refreshIfDue().size)
+        assertEquals("the background job retries at once", 1, bseUpdater().refreshIfDue(offlineGapMillis = 0).size)
+        clock += 16 * minute
+        assertEquals(1, bseUpdater().refreshIfDue().size)
+    }
+
+    // ---- what an order should bring ----
+
+    @Test fun `an order's units are worked out from the first NAV after it, less stamp duty, cut to three decimals`() = runBlocking {
+        val shipped = InvestRepository(db, ledger, CapitalGainsRules.parse(java.io.File("src/main/assets/tax/capital_gains.json").readText()))
+        val one = fund("Fund One", "INF000000001")
+        val order = shipped.orderFund(one, LocalDate.of(2026, 10, 20), 5_000.rupees, bank, "SIP")
+        assertNull(shipped.expectedAllotment(order))
+        shipped.recordPrice(one, LocalDate.of(2026, 10, 19), UnitPrice.rupees(10), "amfi", PriceStatus.Verified)
+        shipped.recordPrice(one, LocalDate.of(2026, 10, 20), UnitPrice.rupees(10), MANUAL_SOURCE, PriceStatus.Manual)
+        shipped.recordPrice(one, LocalDate.of(2026, 10, 21), UnitPrice(812_345), "amfi", PriceStatus.Verified)
+        shipped.recordPrice(one, LocalDate.of(2026, 10, 22), UnitPrice.rupees(90), "amfi", PriceStatus.Verified)
+        val expected = shipped.expectedAllotment(order)!!
+        assertEquals(LocalDate.of(2026, 10, 21), expected.date)
+        assertEquals(Units(61_547_000), expected.units) // ₹4,999.75 ÷ 81.2345 = 61.5471…
     }
 }

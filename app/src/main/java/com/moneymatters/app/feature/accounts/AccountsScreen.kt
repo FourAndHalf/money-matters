@@ -21,12 +21,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.moneymatters.app.core.ledger.AccountKind
+import com.moneymatters.app.core.money.Paise
 import com.moneymatters.app.core.money.formatInr
 import com.moneymatters.app.ui.components.AccountRow
 import com.moneymatters.app.ui.components.CollapsibleBody
 import com.moneymatters.app.ui.components.CollapsibleModuleHeader
 import com.moneymatters.app.ui.components.Module
 import com.moneymatters.app.ui.components.ModuleHeader
+import com.moneymatters.app.ui.components.NavRow
 import com.moneymatters.app.ui.components.NetWorthCard
 import com.moneymatters.app.ui.components.ProgressTrack
 import com.moneymatters.app.ui.components.RowDivider
@@ -35,8 +38,9 @@ import com.moneymatters.app.ui.components.Tone
 import com.moneymatters.app.ui.theme.MoneyMattersTheme
 import com.moneymatters.app.ui.components.TabHeader
 import com.moneymatters.app.ui.theme.MoneyTheme
+import kotlin.math.abs
 
-/** Accounts (P08): the account tree grouped by type, a net worth summary and earmarks. */
+/** Accounts (P08): a net worth summary, cards for banks, cash and credit cards, every account grouped by type, and earmarks. */
 @Composable
 fun AccountsScreen(
     state: AccountsState,
@@ -45,6 +49,7 @@ fun AccountsScreen(
     contentPadding: PaddingValues = PaddingValues(),
     onEditCard: (AccountSummary) -> Unit = {},
     onTogglePin: (AccountSummary) -> Unit = {},
+    onOpenLoans: (() -> Unit)? = null,
 ) {
     val margin = MoneyTheme.spacing.margin
     val status = WindowInsets.statusBars.asPaddingValues()
@@ -63,7 +68,7 @@ fun AccountsScreen(
         item("net-worth") {
             NetWorthCard(state.netWorth, state.assetsTotal, state.liabilitiesTotal, Modifier.padding(horizontal = margin))
         }
-        val stack = state.groups.flatMap { it.items }
+        val stack = state.groups.flatMap { it.items }.filter { it.kind.hasCard }
         if (stack.isNotEmpty()) {
             item("stack") {
                 AccountStack(
@@ -78,7 +83,7 @@ fun AccountsScreen(
             item(group.title) {
                 Column(Modifier.padding(horizontal = margin)) {
                     AccountGroupModule(
-                        group, onOpenAccount,
+                        group, onOpenAccount, onOpenLoans.takeIf { group.items.any { it.kind == AccountKind.Loan } },
                         expanded = openGroup == group.title,
                         onToggle = { openGroup = if (openGroup == group.title) null else group.title },
                     )
@@ -96,11 +101,19 @@ fun AccountsScreen(
 }
 
 @Composable
-private fun AccountGroupModule(group: AccountGroup, onOpenAccount: (String) -> Unit, expanded: Boolean, onToggle: () -> Unit) {
+private fun AccountGroupModule(group: AccountGroup, onOpenAccount: (String) -> Unit, onOpenLoans: (() -> Unit)?, expanded: Boolean, onToggle: () -> Unit) {
     Module {
         CollapsibleModuleHeader(
             group.title, expanded, onToggle,
             subtitle = "${group.items.size} ${if (group.items.size == 1) "account" else "accounts"}",
+            // The total stays visible while the group is folded, so the whole page can be read without opening anything.
+            action = {
+                val total = Paise(group.items.sumOf { if (it.isLiability) -it.balance.value else it.balance.value })
+                Text(
+                    (if (total.value < 0) "−" else "") + Paise(abs(total.value)).formatInr(),
+                    style = MoneyTheme.type.metricTable, color = if (total.value < 0) MoneyTheme.colors.negative else MoneyTheme.colors.ink, softWrap = false,
+                )
+            },
         )
         CollapsibleBody(expanded) {
             group.items.forEachIndexed { i, account ->
@@ -111,10 +124,11 @@ private fun AccountGroupModule(group: AccountGroup, onOpenAccount: (String) -> U
                     balance = account.balance,
                     isLiability = account.isLiability,
                     onClick = { onOpenAccount(account.id) },
-                    divider = i < group.items.lastIndex,
+                    divider = i < group.items.lastIndex || onOpenLoans != null,
                     badge = account.badge?.let { b -> { StatusBadge(b.text, b.tone) } },
                 )
             }
+            if (onOpenLoans != null) NavRow("EMIs and schedules", onOpenLoans, subtitle = "Pay an EMI, prepay, see interest paid", divider = false)
         }
     }
 }

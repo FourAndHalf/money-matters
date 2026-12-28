@@ -3,12 +3,15 @@ package com.moneymatters.app.feature.quickadd
 import android.os.Looper
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.moneymatters.app.core.ledger.AccountKind
 import com.moneymatters.app.core.ledger.AccountType
 import com.moneymatters.app.core.ledger.LedgerRepository
 import com.moneymatters.app.core.ledger.MoneyMattersDatabase
 import com.moneymatters.app.core.ledger.PostingLine
+import com.moneymatters.app.core.ledger.SUSPENSE_ACCOUNT
 import com.moneymatters.app.core.ledger.TransactionStatus
 import com.moneymatters.app.core.money.rupees
+import com.moneymatters.app.feature.transactions.EditEntryForm
 import java.time.LocalDate
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -106,5 +109,92 @@ class EditEntryTest {
         assertFalse(form.copy(dateText = "20/10/2026").canSave)
         assertFalse(form.copy(amountText = "0").canSave)
         assertFalse(form.copy(amountText = "abc").canSave)
+    }
+
+    private fun edit(id: String): EditEntryForm {
+        model.startEdit(id)
+        idle()
+        return model.editForm!!
+    }
+
+    private fun saveEdit(post: Boolean = false) {
+        model.saveEdit(post) {}
+        idle()
+        assertNull(model.editError)
+    }
+
+    @Test fun `posting a draft makes it count, once, and the audit log says so`() = runBlocking {
+        val id = opening(TransactionStatus.Draft)
+        assertEquals(0L, repo.accountBalance(bank).value)
+        val form = edit(id)
+        assertTrue(form.isDraft)
+        model.editForm = form.copy(amountText = "20000+658")
+        saveEdit(post = true)
+        assertEquals(TransactionStatus.Posted, repo.transaction(id)!!.status)
+        assertEquals(2_065_800L, repo.accountBalance(bank).value)
+        assertEquals(1, repo.snapshot().first().audit.count { it.transactionId == id && it.summary == "Draft → Posted" })
+        // Posting again (a second edit) changes nothing about its status.
+        edit(id)
+        saveEdit(post = true)
+        assertEquals(1, repo.snapshot().first().audit.count { it.transactionId == id && it.summary == "Draft → Posted" })
+    }
+
+    @Test fun `saving a draft leaves it a draft`() = runBlocking {
+        val id = opening(TransactionStatus.Draft)
+        model.editForm = edit(id).copy(note = "check")
+        saveEdit()
+        assertEquals(TransactionStatus.Draft, repo.transaction(id)!!.status)
+        assertEquals(0L, repo.accountBalance(bank).value)
+    }
+
+    @Test fun `a reconciled entry can't be posted back through an edit`() = runBlocking {
+        val id = opening()
+        repo.reconcile(id)
+        edit(id)
+        model.saveEdit(post = true) {}
+        idle()
+        assertNotNull(model.editError)
+        assertEquals(TransactionStatus.Reconciled, repo.transaction(id)!!.status)
+    }
+
+    @Test fun `an uncategorized entry can be given its category, and the books move with it`() = runBlocking {
+        val hdfc = repo.createAccount("HDFC", AccountType.Asset, kind = AccountKind.Bank)
+        val suspense = repo.createAccount(SUSPENSE_ACCOUNT, AccountType.Expense)
+        val id = repo.postTransaction(today, "UPI 98214", listOf(PostingLine(suspense, debit = 250.rupees), PostingLine(hdfc, credit = 250.rupees)))
+        val form = edit(id)
+        assertEquals(EntryKind.Expense, form.kind)
+        assertEquals(listOf(dining), form.to!!.choices.map { it.id }) // Suspense itself isn't an answer
+        model.editForm = form.withTo(dining)
+        saveEdit()
+        assertEquals(0L, repo.accountBalance(suspense).value)
+        assertEquals(250.rupees, repo.accountBalance(dining))
+        assertEquals((-250).rupees, repo.accountBalance(hdfc))
+    }
+
+    @Test fun `accounts something else keeps track of stay as they are`() = runBlocking {
+        val hdfc = repo.createAccount("HDFC", AccountType.Asset, kind = AccountKind.Bank)
+        val fixed = listOf(
+            repo.createAccount("SBI FD", AccountType.Asset, kind = AccountKind.FixedDeposit),
+            repo.createAccount("Car loan", AccountType.Liability, kind = AccountKind.Loan),
+            repo.createAccount("Index fund", AccountType.Asset, kind = AccountKind.Investment), equity,
+        )
+        fixed.forEach { account ->
+            val form = edit(repo.postTransaction(today, "x", listOf(PostingLine(account, debit = 100.rupees), PostingLine(hdfc, credit = 100.rupees))))
+            assertTrue(form.amountEditable)
+            assertNull(form.to)
+            assertNull(form.from)
+            assertEquals(form.postings().map { it.accountId }, listOf(account, hdfc))
+        }
+    }
+
+    @Test fun `a transfer named after its accounts follows them, a typed name stays`() = runBlocking {
+        val hdfc = repo.createAccount("HDFC", AccountType.Asset, kind = AccountKind.Bank)
+        val wallet = repo.createAccount("Wallet", AccountType.Asset, kind = AccountKind.Cash)
+        val card = repo.createAccount("Regalia", AccountType.Liability, kind = AccountKind.CreditCard)
+        val form = edit(repo.postTransaction(today, "HDFC to Wallet", listOf(PostingLine(wallet, debit = 100.rupees), PostingLine(hdfc, credit = 100.rupees))))
+        assertEquals("Regalia payment", form.withTo(card).payee)
+        assertEquals("ATM", form.copy(payee = "ATM").withTo(card).payee)
+        assertEquals("Choose two different accounts", form.withTo(hdfc).missing)
+        assertEquals(form, form.withTo("nowhere"))
     }
 }

@@ -26,6 +26,8 @@ import com.moneymatters.app.ui.components.Pill
 import com.moneymatters.app.ui.components.PillStyle
 import com.moneymatters.app.ui.components.StatusBadge
 import com.moneymatters.app.ui.components.Tone
+import com.moneymatters.app.ui.components.popIn
+import com.moneymatters.app.ui.components.rememberSettled
 import com.moneymatters.app.ui.theme.MoneyTheme
 
 /** Month-end close (P17): live checklist with a fix for each failing item, balance confirmation, the typed close, and history. */
@@ -45,6 +47,9 @@ fun CloseScreen(
     modifier: Modifier = Modifier,
     onBookRecurring: () -> Unit = {},
     onConfirmUnits: () -> Unit = {},
+    /** Opens the account's own check, dated the end of the month. */
+    onCheck: (accountId: String) -> Unit = {},
+    onCleanStart: () -> Unit = {},
 ) {
     val margin = MoneyTheme.spacing.margin
     val status = WindowInsets.statusBars.asPaddingValues()
@@ -60,6 +65,14 @@ fun CloseScreen(
             if (period == null) {
                 item("none") { Module { ModuleHeader("Nothing to close", subtitle = state.nextLabel) } }
             } else {
+                if (state.backlog > 1) {
+                    item("backlog") {
+                        Module {
+                            ModuleHeader("${state.backlog} months are still open", subtitle = "Instead of closing each one, give your real balances for one date and lock everything before it together")
+                            Pill("Start clean from a date", onCleanStart, style = PillStyle.Primary)
+                        }
+                    }
+                }
                 item("checklist") {
                     Module {
                         ModuleHeader("Checklist", subtitle = "Everything must pass before ${period.label} can close")
@@ -89,14 +102,24 @@ fun CloseScreen(
                 state.report?.let { report -> item("report") { MonthEndReportModule(report) } }
                 if (state.balances.isNotEmpty()) {
                     item("balances") {
+                        val settled = rememberSettled()
                         Module {
-                            ModuleHeader("Balances at month end", subtitle = "Check each against your statement")
+                            ModuleHeader("Balances at month end", subtitle = "Check matches the entries with your statement. Confirm takes your word for it.")
                             state.balances.forEachIndexed { i, row ->
                                 ListRow(
                                     title = row.line.name,
                                     subtitle = row.line.balance.formatInr(showPaise = true),
                                     divider = i < state.balances.lastIndex,
-                                    trailing = { if (row.confirmed) StatusBadge("✓ Confirmed", Tone.Positive) else Pill("Confirm", { onConfirm(row.line.accountId) }, height = 26.dp) },
+                                    trailing = {
+                                        if (row.confirmed) {
+                                            StatusBadge("✓ Confirmed", Tone.Positive, modifier = Modifier.popIn(settled))
+                                        } else {
+                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                Pill("Check", { onCheck(row.line.accountId) }, height = 26.dp)
+                                                Pill("Confirm", { onConfirm(row.line.accountId) }, height = 26.dp)
+                                            }
+                                        }
+                                    },
                                 )
                             }
                         }
@@ -123,7 +146,12 @@ fun CloseScreen(
                                 title = row.label,
                                 subtitle = row.problem ?: "${row.rangeLabel} · ${row.shortHash}",
                                 divider = i < state.history.lastIndex,
-                                trailing = { if (row.ok) StatusBadge("✓ Intact", Tone.Positive) else StatusBadge("✕ Changed", Tone.Negative) },
+                                trailing = {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        if (row.unchecked) StatusBadge("Not checked", Tone.Neutral)
+                                        if (row.ok) StatusBadge("✓ Intact", Tone.Positive) else StatusBadge("✕ Changed", Tone.Negative)
+                                    }
+                                },
                             )
                         }
                     }

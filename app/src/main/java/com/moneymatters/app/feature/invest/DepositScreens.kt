@@ -135,6 +135,7 @@ fun DepositDetailScreen(
     modifier: Modifier = Modifier,
     onEdit: () -> Unit = {},
     onDelete: () -> Unit = {},
+    onCheck: () -> Unit = {},
     /** Why the last edit or delete was refused, if it was. */
     error: String? = null,
 ) {
@@ -156,6 +157,7 @@ fun DepositDetailScreen(
                     StatusBadge(row.badge.text, row.badge.tone, height = 24.dp)
                     if (!detail.isClosed) {
                         Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Pill("Reconcile", onCheck)
                             if (detail.unpostedInterest.value > 0) Pill("Post interest", onPostInterest)
                             Pill(if (detail.matured) "Mature" else "Break early", onClose, style = PillStyle.Primary)
                         }
@@ -170,6 +172,7 @@ fun DepositDetailScreen(
                         KeyValueRow("…of which not yet posted", detail.unpostedInterest.formatInr(showPaise = true))
                         KeyValueRow("Value at maturity", detail.maturityValue.formatInr(showPaise = true))
                     }
+                    detail.confirmedLabel?.let { KeyValueRow("Last statement", it) }
                     KeyValueRow("Started", detail.startLabel)
                     KeyValueRow("Matures", detail.maturityLabel)
                     if (detail.autoRenew) KeyValueRow("Renews automatically", "Yes")

@@ -51,15 +51,15 @@ class LotsAndGainsTest {
         val used = allocateFifo(listOf(a, b), Units.whole(15))
         val dated = used.map { DatedConsumption(it, if (it.lotId == "a") a.acquiredOn else b.acquiredOn) }
         // Proceeds ₹2,400 for 15 units: ₹160 a unit. Lot a: 10 units → ₹1,600 vs cost ₹1,000 (long). Lot b: 5 units → ₹800 vs ₹600 (short).
-        val buckets = splitGain(2_400.rupees, dated, LocalDate.of(2026, 3, 1), rule)
+        val buckets = splitGain(2_400.rupees, dated, LocalDate.of(2026, 3, 1), TaxTreatment(rule))
         assertEquals(listOf(GainBucket(GainTerm.Short, 200.rupees), GainBucket(GainTerm.Long, 600.rupees)), buckets)
         assertEquals(2_400.rupees - (1_600.rupees), Paise(buckets.sumOf { it.gain.value }))
     }
 
     @Test fun `a loss is a negative bucket and a zero gain is omitted`() {
         val one = listOf(DatedConsumption(Consumption("a", Units.whole(10), 1_000.rupees), a.acquiredOn))
-        assertEquals(listOf(GainBucket(GainTerm.Long, (-300).rupees)), splitGain(700.rupees, one, LocalDate.of(2026, 3, 1), rule))
-        assertEquals(emptyList<GainBucket>(), splitGain(1_000.rupees, one, LocalDate.of(2026, 3, 1), rule))
+        assertEquals(listOf(GainBucket(GainTerm.Long, (-300).rupees)), splitGain(700.rupees, one, LocalDate.of(2026, 3, 1), TaxTreatment(rule)))
+        assertEquals(emptyList<GainBucket>(), splitGain(1_000.rupees, one, LocalDate.of(2026, 3, 1), TaxTreatment(rule)))
     }
 
     @Test fun `uneven proceeds shares still add up exactly`() {
@@ -68,7 +68,7 @@ class LotsAndGainsTest {
             DatedConsumption(Consumption("q", Units.whole(1), Paise(0)), LocalDate.of(2025, 1, 1)),
             DatedConsumption(Consumption("r", Units.whole(1), Paise(0)), LocalDate.of(2025, 1, 1)),
         )
-        assertEquals(Paise(100), splitGain(Paise(100), three, LocalDate.of(2026, 6, 1), rule).single().gain)
+        assertEquals(Paise(100), splitGain(Paise(100), three, LocalDate.of(2026, 6, 1), TaxTreatment(rule)).single().gain)
     }
 
     @Test fun `a split multiplies each lot's units, keeping its cost and purchase date`() {
@@ -101,7 +101,26 @@ class LotsAndGainsTest {
     @Test fun `lots bought on or after the slab cutoff land in the slab bucket`() {
         val old = DatedConsumption(Consumption("old", Units.whole(10), 1_000.rupees), LocalDate.of(2022, 1, 1))
         val new = DatedConsumption(Consumption("new", Units.whole(10), 1_000.rupees), LocalDate.of(2023, 4, 1))
-        val buckets = splitGain(2_800.rupees, listOf(old, new), LocalDate.of(2026, 10, 1), HoldingPeriodRule(24), slabFrom = LocalDate.of(2023, 4, 1))
+        val buckets = splitGain(2_800.rupees, listOf(old, new), LocalDate.of(2026, 10, 1), TaxTreatment(HoldingPeriodRule(24), slabFrom = LocalDate.of(2023, 4, 1)))
         assertEquals(listOf(GainBucket(GainTerm.Long, 400.rupees), GainBucket(GainTerm.Slab, 400.rupees)), buckets)
+    }
+
+    // ---- Held since before February 2018 ----
+
+    private val lifted = TaxTreatment(HoldingPeriodRule(12), grandfatheredBefore = LocalDate.of(2018, 2, 1))
+    private fun oldLot(fmv: Long?, on: LocalDate = LocalDate.of(2015, 5, 1)) = listOf(DatedConsumption(Consumption("a", Units.whole(10), 1_000.rupees), on, fmv?.rupees))
+    private fun taxable(sale: Long, fmv: Long?, on: LocalDate = LocalDate.of(2015, 5, 1)) =
+        splitGain(sale.rupees, oldLot(fmv, on), LocalDate.of(2026, 9, 1), lifted).sumOf { it.gain.value }
+
+    @Test fun `the gain up to 31 January 2018 isn't taxed`() = assertEquals(2_000.rupees.value, taxable(sale = 5_000, fmv = 3_000))
+
+    @Test fun `a fall since 2018 makes no loss, only no gain`() = assertEquals(0L, taxable(sale = 2_500, fmv = 3_000))
+
+    @Test fun `a sale below cost is still the real loss`() = assertEquals((-200).rupees.value, taxable(sale = 800, fmv = 3_000))
+
+    @Test fun `a 2018 value below cost changes nothing, and neither does a later purchase or a missing value`() {
+        assertEquals(4_000.rupees.value, taxable(sale = 5_000, fmv = 700))
+        assertEquals(4_000.rupees.value, taxable(sale = 5_000, fmv = 3_000, on = LocalDate.of(2018, 2, 1)))
+        assertEquals(4_000.rupees.value, taxable(sale = 5_000, fmv = null))
     }
 }

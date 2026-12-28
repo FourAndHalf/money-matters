@@ -1,18 +1,23 @@
 package com.moneymatters.app.feature.accounts
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -32,6 +37,8 @@ import com.moneymatters.app.ui.components.Module
 import com.moneymatters.app.ui.components.ModuleHeader
 import com.moneymatters.app.ui.components.Pill
 import com.moneymatters.app.ui.components.StackDots
+import com.moneymatters.app.ui.components.riseIn
+import com.moneymatters.app.ui.theme.MoneyMotion
 import com.moneymatters.app.ui.theme.MoneyTheme
 
 internal fun AccountKind.finish() = when (this) {
@@ -51,14 +58,13 @@ internal fun AccountKind.glyph(): String? = when (this) {
     AccountKind.Investment -> "↗"
 }
 
-/** Banks first, then cash, cards, deposits, investments and loans: the order cards are stacked in. */
-private val STACK_ORDER = listOf(
-    AccountKind.Bank, AccountKind.Cash, AccountKind.CreditCard,
-    AccountKind.FixedDeposit, AccountKind.Investment, AccountKind.Loan,
-)
+/** The accounts you pay with get a card, stacked in this order. Deposits, investments and loans are rows in their group. */
+private val STACK_ORDER = listOf(AccountKind.Bank, AccountKind.Cash, AccountKind.CreditCard)
 
-/** Groups [this] by kind in [STACK_ORDER]; the sort is stable, so the caller's order holds within a kind. */
-internal fun List<AccountSummary>.inStackOrder(): List<AccountSummary> = sortedBy { STACK_ORDER.indexOf(it.kind) }
+internal val AccountKind.hasCard: Boolean get() = this in STACK_ORDER
+
+/** The accounts that have a card, by kind in [STACK_ORDER]; the sort is stable, so the caller's order holds within a kind. */
+internal fun List<AccountSummary>.inStackOrder(): List<AccountSummary> = filter { it.kind.hasCard }.sortedBy { STACK_ORDER.indexOf(it.kind) }
 
 private fun AccountSummary.amountLabel() = when {
     isLiability -> "Owed"
@@ -71,25 +77,28 @@ private fun AccountSummary.amountLabel() = when {
 internal fun AccountSummary.utilisation(): Float? = cardLimit?.takeIf { it.value > 0 }?.let { (balance.value.toFloat() / it.value).coerceIn(0f, 1f) }
 
 /**
- * The account stack: swipe, tap the peeking edge or use the dots to bring another account to the front, and
- * the panel under it shows that account's facts with a way into its ledger. [onShown] fires with the account at the front.
+ * The account stack, for the kinds that have a card ([hasCard]): swipe, tap the peeking edge or use the dots to bring another
+ * account to the front, and tap the card itself to open its ledger. A credit card has more to say than its face can hold
+ * (what is available, the statement day), so with [showPanel] a panel under the stack says it. [onShown] fires with the account at the front.
  * A pin sits in each card's top-right corner when [onTogglePin] is given.
  */
 @Composable
-fun AccountStack(accountList: List<AccountSummary>, onOpenAccount: (accountId: String) -> Unit, modifier: Modifier = Modifier, onEditCard: (AccountSummary) -> Unit = {}, onShown: (AccountSummary) -> Unit = {}, onTogglePin: ((AccountSummary) -> Unit)? = null) {
-    if (accountList.isEmpty()) return
+fun AccountStack(accountList: List<AccountSummary>, onOpenAccount: (accountId: String) -> Unit, modifier: Modifier = Modifier, onEditCard: (AccountSummary) -> Unit = {}, onShown: (AccountSummary) -> Unit = {}, onTogglePin: ((AccountSummary) -> Unit)? = null, showPanel: Boolean = true) {
     val accounts = remember(accountList) { accountList.inStackOrder() }
+    if (accounts.isEmpty()) return
+    val reducedMotion = MoneyTheme.reducedMotion
     var front by rememberSaveable { mutableIntStateOf(0) }
     val index = front.coerceIn(0, accounts.lastIndex)
     // Tells the caller which account is up front, so the list below can open the group it belongs to.
     LaunchedEffect(accounts[index].id) { onShown(accounts[index]) }
-    Column(modifier) {
+    Column(modifier.riseIn(asOne = true)) {
         CardStack(
             items = accounts,
             frontIndex = index,
             onFrontIndexChange = { front = it },
             cardLabel = { "${it.name}, ${it.amountLabel()} ${it.balance.formatInr()}" },
             cardHeight = 176.dp,
+            onOpen = { onOpenAccount(it.id) },
         ) { account ->
             val util = account.utilisation()
             AccountCardFace(
@@ -113,42 +122,36 @@ fun AccountStack(accountList: List<AccountSummary>, onOpenAccount: (accountId: S
                 modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp, bottom = 10.dp),
             )
         }
-        Module(Modifier.padding(top = if (accounts.size > 1) 0.dp else 10.dp)) {
-            AnimatedContent(
-                targetState = accounts[index],
-                transitionSpec = { fadeIn(tween(250)) togetherWith fadeOut(tween(140)) },
-                label = "account-panel",
-            ) { account -> AccountPanel(account, onOpen = { onOpenAccount(account.id) }, onEditCard = { onEditCard(account) }) }
+        val shown = accounts[index].takeIf { showPanel && it.kind == AccountKind.CreditCard }
+        // Kept while the panel folds away, so it closes with its card still in it.
+        var card by remember { mutableStateOf(shown) }
+        if (shown != null) card = shown
+        AnimatedVisibility(
+            visible = shown != null,
+            enter = if (reducedMotion) fadeIn(MoneyMotion.reducedFade) else expandVertically(MoneyMotion.FluidIntSize) + fadeIn(MoneyMotion.mediumFade),
+            exit = if (reducedMotion) fadeOut(MoneyMotion.reducedFade) else shrinkVertically(MoneyMotion.FluidIntSize) + fadeOut(MoneyMotion.fastFade),
+            label = "cardPanel",
+        ) {
+            card?.let { Module(Modifier.padding(top = if (accounts.size > 1) 0.dp else 10.dp)) { CardPanel(it, onEditCard = { onEditCard(it) }) } }
         }
     }
 }
 
+/** What a credit card's face has no room for: how much of the limit is left, and when the statement comes. */
 @Composable
-private fun AccountPanel(account: AccountSummary, onOpen: () -> Unit, onEditCard: () -> Unit) {
+private fun CardPanel(account: AccountSummary, onEditCard: () -> Unit) {
     val util = account.utilisation()
-    Column {
-        ModuleHeader(
-            account.name, subtitle = account.kind.label(),
-            action = {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (account.kind == AccountKind.CreditCard) Pill(if (account.cardLimit == null) "Add limit" else "Edit card", onEditCard)
-                    Pill("Open ledger", onOpen)
-                }
-            },
-        )
-        if (util != null && account.cardLimit != null) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Gauge(util, "of ${account.cardLimit.formatInr()}")
-                Column(Modifier.weight(1f)) {
-                    KeyValueRow("Owed", account.balance.formatInr(), valueColor = if (account.balance.value > 0) MoneyTheme.colors.negative else MoneyTheme.colors.ink)
-                    KeyValueRow("Available", (account.cardLimit - account.balance).coerceAtLeast(Paise.Zero).formatInr())
-                    account.statementDay?.let { KeyValueRow("Statement", "${ordinal(it)} of the month", divider = false) }
-                }
+    ModuleHeader(account.name, subtitle = account.kind.label(), action = { Pill(if (account.cardLimit == null) "Add limit" else "Edit card", onEditCard) })
+    if (util != null && account.cardLimit != null) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Gauge(util, "of ${account.cardLimit.formatInr()}")
+            Column(Modifier.weight(1f)) {
+                KeyValueRow("Available", (account.cardLimit - account.balance).coerceAtLeast(Paise.Zero).formatInr(), divider = account.statementDay != null)
+                account.statementDay?.let { KeyValueRow("Statement", "${ordinal(it)} of the month", divider = false) }
             }
-        } else {
-            KeyValueRow(if (account.isLiability) "Owed" else "Balance", account.balance.formatInr(), valueColor = if (account.isLiability && account.balance.value > 0) MoneyTheme.colors.negative else MoneyTheme.colors.ink)
-            KeyValueRow("Entries", account.entryCount.toString(), divider = false)
         }
+    } else {
+        Text("Add its limit to see how much is left.", style = MoneyTheme.type.bodyMd, color = MoneyTheme.colors.muted)
     }
 }
 

@@ -59,6 +59,7 @@ fun TabHeader(
 ) {
     Row(
         modifier
+            .riseIn()
             .fillMaxWidth()
             .padding(top = 10.dp, bottom = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),

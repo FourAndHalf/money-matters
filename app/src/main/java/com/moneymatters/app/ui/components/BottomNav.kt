@@ -1,7 +1,7 @@
 package com.moneymatters.app.ui.components
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -29,11 +29,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.moneymatters.app.ui.theme.MoneyMotion
 import com.moneymatters.app.ui.theme.MoneyTheme
 
 @Immutable
@@ -41,7 +43,7 @@ data class NavItem(val label: String, val icon: ImageVector)
 
 /**
  * Floating bottom bar on a module surface with a hairline. The active item is ink on a soft
- * spring-sliding track pill; inactive items are muted. Choosing a view is structure, so it stays quiet.
+ * track pill that stretches as it slides; inactive items are muted. Choosing a view is structure, so it stays quiet.
  * True backdrop blur is not available in Compose without extra libraries, and DESIGN.md
  * allows a solid fallback.
  */
@@ -74,16 +76,12 @@ fun MoneyBottomBar(
         val pillWidth = slotWidth.coerceAtMost(64.dp)
         val clampedSelected = selected.coerceIn(0, (count - 1).coerceAtLeast(0))
         val targetOffset = slotWidth * clampedSelected + (slotWidth - pillWidth) / 2
-        val pillOffset by animateDpAsState(
-            targetValue = targetOffset,
-            animationSpec = if (reducedMotion) snap() else motion.snappyDp,
-            label = "tabPillOffset",
-        )
+        val (pillStart, pillStretch) = animateThumb(targetOffset, pillWidth)
         if (items.isNotEmpty()) {
             Box(
                 modifier = Modifier
-                    .offset { IntOffset(pillOffset.roundToPx(), 0) }
-                    .size(pillWidth, 54.dp)
+                    .offset { IntOffset(pillStart.roundToPx(), 0) }
+                    .size(pillStretch, 54.dp)
                     .clip(RoundedCornerShape(20.dp))
                     .background(c.surfaceHigh),
             )
@@ -102,6 +100,12 @@ fun MoneyBottomBar(
                     animationSpec = if (reducedMotion) snap() else motion.snappyColor,
                     label = "tabFg",
                 )
+                // The chosen icon hops up and settles a touch larger.
+                val lift by animateFloatAsState(
+                    targetValue = if (on) 1f else 0f,
+                    animationSpec = if (reducedMotion) snap() else MoneyMotion.Bouncy,
+                    label = "tabLift",
+                )
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -111,7 +115,7 @@ fun MoneyBottomBar(
                     Column(
                         modifier = Modifier
                             .size(pillWidth, 54.dp)
-                            .pressScale(interactionSource, pressedScale = 0.95f)
+                            .pressScale(interactionSource, pressedScale = 0.9f)
                             .clip(RoundedCornerShape(20.dp))
                             .selectable(
                                 selected = on,
@@ -126,7 +130,14 @@ fun MoneyBottomBar(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
                     ) {
-                        Icon(item.icon, null, tint = fg, modifier = Modifier.size(20.dp))
+                        Icon(
+                            item.icon, null, tint = fg,
+                            modifier = Modifier.size(20.dp).graphicsLayer {
+                                scaleX = 1f + 0.12f * lift
+                                scaleY = scaleX
+                                translationY = -1.5.dp.toPx() * lift
+                            },
+                        )
                         Text(
                             item.label,
                             style = MoneyTheme.type.labelBadge.copy(fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium),

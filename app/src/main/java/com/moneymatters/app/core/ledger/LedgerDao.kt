@@ -55,6 +55,33 @@ interface LedgerDao {
     )
     suspend fun getBookedPostingsForAccount(accountId: String): List<PostingEntity>
 
+    @Query(
+        "SELECT COALESCE(SUM(COALESCE(p.debitPaise, 0) - COALESCE(p.creditPaise, 0)), 0) FROM postings p JOIN transactions t ON t.id = p.transactionId " +
+            "WHERE p.accountId = :accountId AND t.status != 'Draft' AND t.date <= :date",
+    )
+    suspend fun bookedNetUpTo(accountId: String, date: String): Long
+
+    @Query("SELECT MAX(t.date) FROM postings p JOIN transactions t ON t.id = p.transactionId WHERE p.accountId = :accountId AND t.status != 'Draft' AND t.date > :date")
+    suspend fun lastBookedAfter(accountId: String, date: String): String?
+
+    /** The audit lines for [lockUpTo]; run first, while the old statuses are still there to record. */
+    @Query(
+        "INSERT INTO audit_log (whenMillis, transactionId, action, summary, `before`, `after`) " +
+            "SELECT :now, id, 'StatusChanged', status || ' → Locked', status, 'Locked' FROM transactions WHERE date <= :end AND status IN ('Posted', 'Reconciled')",
+    )
+    suspend fun auditLockUpTo(end: String, now: Long)
+
+    @Query("UPDATE transactions SET status = 'Locked' WHERE date <= :end AND status IN ('Posted', 'Reconciled')")
+    suspend fun lockUpTo(end: String): Int
+
+    @Insert(onConflict = androidx.room.OnConflictStrategy.REPLACE) suspend fun upsertCheck(check: StatementCheckEntity)
+
+    @Query("SELECT * FROM statement_checks")
+    suspend fun getAllChecks(): List<StatementCheckEntity>
+
+    @Query("DELETE FROM statement_checks WHERE accountId = :accountId")
+    suspend fun deleteChecks(accountId: String)
+
     // Whole-ledger reads for LedgerRepository.snapshot(), which runs them inside one transaction.
     @Query("SELECT * FROM accounts")
     suspend fun getAllAccounts(): List<AccountEntity>

@@ -9,20 +9,31 @@ import com.moneymatters.app.core.ledger.TransactionEntity
 
 enum class Instrument { Stock, MutualFund, Bond }
 
-/** A mutual fund's tax class; [Elss] adds a 3-year lock per instalment. Null for stocks. */
+/** What a fund (or an exchange-traded fund held like a stock) invests in, which decides how it is taxed. [Elss] adds a 3-year lock per instalment. Null for a share. */
 enum class FundClass {
     Equity,
     /** A hybrid fund with at least 65% in equity, taxed like equity. */
     EquityHybrid,
     /** Any other hybrid fund. */
     Hybrid,
+    /** Mostly debt and money-market paper, conservative hybrids included. */
     Debt,
     Elss,
+    /** Gold and silver, held through a fund or an exchange-traded fund. */
+    Gold,
+    /** Shares outside India, and funds that invest in other funds abroad. */
+    Overseas,
 }
 
-/** Equity-oriented holdings (stocks, equity and ELSS funds, equity-oriented hybrids) use the listed-equity holding period. */
+/** Equity-oriented holdings (shares, equity and ELSS funds, equity-oriented hybrids) get the equity rates, exemption and holding period. */
 val HoldingEntity.isEquityOriented: Boolean
-    get() = instrument == Instrument.Stock || fundClass == FundClass.Equity || fundClass == FundClass.Elss || fundClass == FundClass.EquityHybrid
+    get() = (instrument == Instrument.Stock && fundClass == null) || fundClass == FundClass.Equity || fundClass == FundClass.Elss || fundClass == FundClass.EquityHybrid
+
+/** A bond the exchanges can price: one whose ISIN is known. */
+val HoldingEntity.isListedBond: Boolean get() = instrument == Instrument.Bond && isin != null
+
+/** Held like a stock, but its ISIN is a fund's (`INF…`) and nobody has said what it invests in. */
+val HoldingEntity.isUnclassifiedEtf: Boolean get() = instrument == Instrument.Stock && fundClass == null && isin?.startsWith("INF") == true
 
 enum class CorporateActionKind { Split, Bonus, Dividend, Coupon }
 
@@ -121,6 +132,9 @@ data class FixedDepositEntity(
     val closedOn: String? = null,
     val payoutPaise: Long? = null,
     val closeTransactionId: String? = null,
+    /** The value (principal and interest) a statement gave, and its day. Interest after it is worked out from there, so a rate that changes later never disturbs what came before. */
+    val confirmedOn: String? = null,
+    val confirmedValuePaise: Long? = null,
 )
 
 @Entity(
@@ -198,7 +212,7 @@ data class SipSkipEntity(val planId: String, val dueDate: String)
 @Entity(tableName = "price_fetch_log")
 data class PriceFetchLogEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
-    /** `nse` or `amfi`. */
+    /** A [PriceSourceId.key]: `nse`, `bse` or `amfi`. */
     val source: String,
     val attemptedAt: Long,
     val ok: Boolean,

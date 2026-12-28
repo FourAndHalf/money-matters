@@ -16,6 +16,34 @@ data class HoldingValuation(val holding: HoldingEntity, val units: Units, val co
     val gain: Paise? = marketValue?.let { it - cost }
 }
 
+/**
+ * What a holding's latest price changed it by: [amount] is the move since the price before it, [before] what it was worth then.
+ * [date] is the day of the latest price, which is not always today.
+ */
+data class LatestMove(val date: LocalDate, val amount: Paise, val before: Paise)
+
+/**
+ * The move from the previous day's price to the latest one, on the units held through it. Null when there is nothing fair to compare:
+ * no earlier price within [STALE_DAYS], a latest price that is stale or still to be checked, or a split or bonus between the two.
+ */
+fun latestMove(v: HoldingValuation, snapshot: InvestSnapshot, today: LocalDate): LatestMove? {
+    val latest = v.price ?: return null
+    val status = latest.effectiveStatus(today)
+    if (status != PriceStatus.Verified && status != PriceStatus.Manual) return null
+    val date = LocalDate.parse(latest.date)
+    val previous = snapshot.prices.filter { it.holdingId == v.holding.id && it.date < latest.date }.maxWithOrNull(compareBy({ it.date }, { it.id })) ?: return null
+    if (LocalDate.parse(previous.date).isBefore(date.minusDays(STALE_DAYS))) return null
+    val restated = snapshot.corporateActions.any {
+        it.holdingId == v.holding.id && (it.kind == CorporateActionKind.Split || it.kind == CorporateActionKind.Bonus) && it.date > previous.date && it.date <= latest.date
+    }
+    if (restated) return null
+    val used = snapshot.consumptions.groupBy { it.lotId }
+    val units = Units(snapshot.lots.filter { it.holdingId == v.holding.id && it.acquiredOn < latest.date }.sumOf { lot -> lot.units - used[lot.id].orEmpty().sumOf { it.units } })
+    if (units.micro <= 0) return null
+    val before = marketValue(units, UnitPrice(previous.price))
+    return LatestMove(date, marketValue(units, UnitPrice(latest.price)) - before, before)
+}
+
 /** Remaining units and cost per holding (lots less what sales consumed), valued at each holding's newest price. */
 fun valuations(snapshot: InvestSnapshot): List<HoldingValuation> {
     val used = snapshot.consumptions.groupBy { it.lotId }

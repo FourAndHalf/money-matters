@@ -120,11 +120,11 @@ fun NetWorthCard(netWorth: Paise, assets: Paise, liabilities: Paise, modifier: M
         Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             Column {
                 Text("Assets", style = MoneyTheme.type.bodySm, color = c.muted)
-                Text(assets.formatInr(), style = MoneyTheme.type.metricTable, color = c.ink, softWrap = false)
+                MoneyText(assets, style = MoneyTheme.type.metricTable, showPaise = false)
             }
             Column(horizontalAlignment = Alignment.End) {
                 Text("Liabilities", style = MoneyTheme.type.bodySm, color = c.muted)
-                Text(liabilities.formatInr(), style = MoneyTheme.type.metricTable, color = c.negative, textAlign = TextAlign.End, softWrap = false)
+                MoneyText(liabilities, style = MoneyTheme.type.metricTable, showPaise = false, color = c.negative)
             }
         }
     }

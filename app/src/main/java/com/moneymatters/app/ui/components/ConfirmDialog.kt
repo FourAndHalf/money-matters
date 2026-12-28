@@ -72,7 +72,7 @@ fun ConfirmDialog(
     val enter = if (reducedMotion) {
         fadeIn(MoneyMotion.reducedFade)
     } else {
-        scaleIn(initialScale = 0.94f, animationSpec = MoneyMotion.Fluid) + fadeIn(MoneyMotion.mediumFade)
+        scaleIn(initialScale = 0.86f, animationSpec = MoneyMotion.Momentum) + fadeIn(MoneyMotion.mediumFade)
     }
     val exit = if (reducedMotion) {
         fadeOut(MoneyMotion.reducedFade)

@@ -22,7 +22,11 @@ data class LedgerSnapshot(
     val holdingAccountIds: Set<String> = emptySet(),
     val closedPeriods: List<ClosedPeriodEntity> = emptyList(),
     val creditCards: List<CreditCardEntity> = emptyList(),
-)
+    val checks: List<StatementCheckEntity> = emptyList(),
+) {
+    /** The latest day [accountId] agreed with its statement; null if it never has. */
+    fun checkedUpTo(accountId: String): LocalDate? = checks.filter { it.accountId == accountId }.maxOfOrNull { it.date }?.let(LocalDate::parse)
+}
 
 /** The optional P04 tags on a transaction; none affect balances. */
 data class TransactionTags(val decision: DecisionKind? = null, val plan: PlanKind? = null, val paymentMethod: PaymentMethod? = null)
@@ -60,16 +64,18 @@ class LedgerRepository(
      * a snapshot never holds a transaction without its postings. Fine at personal scale; page it if it ever isn't.
      */
     fun snapshot(): Flow<LedgerSnapshot> =
-        database.invalidationTracker.createFlow("accounts", "transactions", "postings", "audit_log", "holdings", "closed_periods", "credit_cards").map {
-            database.withTransaction {
-                LedgerSnapshot(
-                    dao.getAllAccounts(), dao.getAllTransactions(), dao.getAllPostings(), dao.getAllAuditLog(),
-                    database.investDao().getAllHoldings().map { it.accountId }.toSet(),
-                    dao.getAllClosedPeriods(),
-                    dao.getAllCreditCards(),
-                )
-            }
-        }
+        database.invalidationTracker.createFlow("accounts", "transactions", "postings", "audit_log", "holdings", "closed_periods", "credit_cards", "statement_checks").map { read() }
+
+    /** The whole ledger as it is now, for a write that checks the books first: one read, with nothing left watching the tables. */
+    suspend fun read(): LedgerSnapshot = database.withTransaction {
+        LedgerSnapshot(
+            dao.getAllAccounts(), dao.getAllTransactions(), dao.getAllPostings(), dao.getAllAuditLog(),
+            database.investDao().getAllHoldings().map { it.accountId }.toSet(),
+            dao.getAllClosedPeriods(),
+            dao.getAllCreditCards(),
+            dao.getAllChecks(),
+        )
+    }
 
     suspend fun createAccount(name: String, type: AccountType, parentId: String? = null, kind: AccountKind? = null, inNetWorth: Boolean = true): String {
         val id = newId()
@@ -108,6 +114,14 @@ class LedgerRepository(
     suspend fun setInNetWorth(id: String, inNetWorth: Boolean) {
         val account = dao.getAccount(id) ?: throw NoSuchElementException("No account with id $id")
         dao.updateAccount(account.copy(inNetWorth = inNetWorth))
+    }
+
+    /** Says that an asset saved without a kind is really a bank account or cash, so it can be paid from. A kind already set stays. */
+    suspend fun setKind(id: String, kind: AccountKind) {
+        val account = dao.getAccount(id) ?: throw NoSuchElementException("No account with id $id")
+        require(kind == AccountKind.Bank || kind == AccountKind.Cash) { "Only a bank account or cash can be set this way" }
+        require(account.type == AccountType.Asset && account.kind == null) { "${account.name} already has a kind" }
+        dao.updateAccount(account.copy(kind = kind))
     }
 
     /** Pins an account to Home's account section, or takes it off again. */
@@ -164,6 +178,7 @@ class LedgerRepository(
      */
     suspend fun deleteEmptyAccount(id: String) {
         check(dao.transactionIdsForAccount(id).isEmpty()) { "That account still has entries" }
+        dao.deleteChecks(id)
         dao.deleteAccount(id)
     }
 
@@ -183,6 +198,7 @@ class LedgerRepository(
         require(entries.size == opening.size) { "${account.name} has entries, so it can't be deleted; archive it instead" }
         deleteEntries(opening, "Account ${account.name} deleted")
         dao.deleteCreditCard(id)
+        dao.deleteChecks(id)
         dao.deleteAccount(id)
     }
 
@@ -242,6 +258,16 @@ class LedgerRepository(
             acc + Paise(p.debitPaise ?: 0L) - Paise(p.creditPaise ?: 0L)
         }
 
+    /** The same net, counting only what is dated on or before [date]. */
+    suspend fun balanceOn(accountId: String, date: LocalDate): Paise = Paise(dao.bookedNetUpTo(accountId, date.toString()))
+
+    /** The day of the account's last booked entry after [date]; null if nothing comes later. */
+    suspend fun lastBookedAfter(accountId: String, date: LocalDate): LocalDate? = dao.lastBookedAfter(accountId, date.toString())?.let(LocalDate::parse)
+
+    /** Records that [accountId] agreed with its statement on [date]. */
+    suspend fun recordCheck(accountId: String, date: LocalDate, amount: Paise? = null, units: Units? = null) =
+        dao.upsertCheck(StatementCheckEntity(accountId, date.toString(), amount?.value, units?.micro, now()))
+
     /** Creates a new transaction as [TransactionStatus.Draft] or [TransactionStatus.Posted]. */
     suspend fun postTransaction(
         date: LocalDate,
@@ -266,7 +292,7 @@ class LedgerRepository(
         return id
     }
 
-    /** Replaces a Draft or Posted transaction's fields and postings. Anything further along is immutable. */
+    /** Replaces a Draft or Posted transaction's fields and postings. Anything further along is immutable. [post] also posts a Draft, in the same write. */
     suspend fun edit(
         transactionId: String,
         date: LocalDate,
@@ -274,6 +300,7 @@ class LedgerRepository(
         postings: List<PostingLine>,
         memo: String? = null,
         tags: TransactionTags = TransactionTags(),
+        post: Boolean = false,
     ) {
         val existing = requireTransaction(transactionId)
         if (existing.status != TransactionStatus.Draft && existing.status != TransactionStatus.Posted) {
@@ -289,6 +316,7 @@ class LedgerRepository(
             val oldPostings = dao.getPostingsForTransaction(transactionId)
             val updated = existing.copy(
                 date = date.toString(), payee = payee, memo = memo,
+                status = if (post) TransactionStatus.Posted else existing.status,
                 decision = tags.decision, plan = tags.plan, paymentMethod = tags.paymentMethod,
             )
             dao.updateTransaction(updated)
@@ -318,6 +346,7 @@ class LedgerRepository(
             if (oldLegs != newLegs) audit(transactionId, "Edited", "Accounts", before = accountNames(oldLegs), after = accountNames(newLegs))
             if (existing.memo != memo) audit(transactionId, "Edited", "Note", before = existing.memo ?: "None", after = memo ?: "None")
             if (tagText(existing) != tagText(updated)) audit(transactionId, "Edited", "Tags", before = tagText(existing), after = tagText(updated))
+            if (existing.status != updated.status) audit(transactionId, "StatusChanged", "${existing.status} → ${updated.status}", before = existing.status.name, after = updated.status.name)
         }
     }
 

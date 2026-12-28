@@ -22,18 +22,25 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.moneymatters.app.core.invest.ExpectedAllotment
 import com.moneymatters.app.core.invest.RestateKind
+import com.moneymatters.app.core.invest.formatUnits
 import com.moneymatters.app.core.ledger.AccountEntity
 import com.moneymatters.app.core.money.formatInr
 import com.moneymatters.app.ui.components.DateField
 import com.moneymatters.app.ui.components.DetailTopBar
 import com.moneymatters.app.ui.components.FormField
 import com.moneymatters.app.ui.components.Module
+import com.moneymatters.app.ui.components.ModuleHeader
 import com.moneymatters.app.ui.components.Pill
 import com.moneymatters.app.ui.components.PillStyle
 import com.moneymatters.app.ui.components.SegmentedControl
+import com.moneymatters.app.ui.components.UnfoldWith
 import com.moneymatters.app.ui.theme.MoneyTheme
 import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+
+private val ALLOT_DATE = DateTimeFormatter.ofPattern("d MMM")
 
 /** Record a dividend: what reached the account, and any tax withheld. */
 @Composable
@@ -140,7 +147,7 @@ internal fun ActionContent(
 @Composable
 fun AllotScreen(viewModel: InvestViewModel, order: PendingRow, onClose: () -> Unit, modifier: Modifier = Modifier) {
     val form = viewModel.allotForm ?: return
-    AllotContent(order, form, viewModel.error, { viewModel.allotForm = it }, { viewModel.saveAllot(onSaved = onClose) }, onClose, modifier)
+    AllotContent(order, form, viewModel.error, { viewModel.allotForm = it }, { viewModel.saveAllot(onSaved = onClose) }, onClose, modifier, viewModel.expectedAllotment)
 }
 
 @Composable
@@ -152,12 +159,28 @@ internal fun AllotContent(
     onSave: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    /** What the order should bring at the published NAV, once that is known. */
+    expected: ExpectedAllotment? = null,
 ) {
     val margin = MoneyTheme.spacing.margin
     val status = WindowInsets.statusBars.asPaddingValues()
     Column(modifier.fillMaxSize()) {
         Column(Modifier.padding(top = status.calculateTopPadding())) { DetailTopBar(title = "Allot units", subtitle = "${order.holdingName} · ${order.amount.formatInr()}", onBack = onClose) }
         Column(Modifier.weight(1f).padding(horizontal = margin, vertical = MoneyTheme.spacing.sm), verticalArrangement = Arrangement.spacedBy(MoneyTheme.spacing.gutter)) {
+            UnfoldWith(expected?.takeIf { form.unitsText.isBlank() }) { e ->
+                Module {
+                    ModuleHeader(
+                        "${formatUnits(e.units)} units expected",
+                        subtitle = "At the NAV of ${formatUnitPrice(e.nav.tenThousandths)} on ${e.date.format(ALLOT_DATE)}, after stamp duty. Your fund house's statement has the final figure.",
+                        action = {
+                            Pill("Use", {
+                                val nav = java.math.BigDecimal.valueOf(e.nav.tenThousandths, 4).stripTrailingZeros().toPlainString()
+                                onChange(form.copy(date = e.date, unitsText = formatUnits(e.units), navText = nav))
+                            }, style = PillStyle.Primary)
+                        },
+                    )
+                }
+            }
             Module {
                 DateField("Allotment date", form.date, { onChange(form.copy(date = it)) })
                 Column(Modifier.padding(top = 10.dp)) { FormField("Units allotted", form.unitsText, { onChange(form.copy(unitsText = it)) }, keyboardType = KeyboardType.Decimal, placeholder = "e.g. 123.456") }

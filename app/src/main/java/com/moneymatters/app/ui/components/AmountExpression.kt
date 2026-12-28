@@ -8,6 +8,9 @@ import java.math.RoundingMode
 private val TOKEN = Regex("""\d+(?:\.\d*)?|\.\d+|[+−×÷]""")
 private val OPERATORS = setOf("+", "−", "×", "÷")
 
+/** ₹10,000 crore. Far past any real entry, and small enough that summing a whole ledger of them can't overflow. */
+private val MAX_PAISE = BigDecimal("10000000000000")
+
 /** Lets the system keyboard's own symbols through: `-` is a minus, `*` and `x` multiply, `/` divides. */
 private fun String.normalised() = filterNot { it == ' ' || it == ',' }
     .replace('-', '−').replace('*', '×').replace('x', '×').replace('X', '×').replace('/', '÷')
@@ -15,7 +18,7 @@ private fun String.normalised() = filterNot { it == ' ' || it == ',' }
 /**
  * Evaluates what the amount field holds, e.g. `120+45×2−15`. `×` and `÷` bind tighter than `+` and
  * `−`; operands may carry decimals ("2.5×80"). Works in exact decimals, never floats, and rounds the
- * result to the nearest paisa. Null for anything that doesn't parse, ends mid-operator, or divides by zero.
+ * result to the nearest paisa. Null for anything that doesn't parse, ends mid-operator, divides by zero, or is too large to be an amount.
  */
 fun evaluateAmountExpression(expression: String): Paise? {
     val text = expression.normalised()
@@ -44,5 +47,6 @@ fun evaluateAmountExpression(expression: String): Paise? {
         i += 2
     }
     val total = terms.indices.fold(BigDecimal.ZERO) { acc, k -> acc + terms[k].multiply(BigDecimal(signs[k])) }
-    return Paise(total.movePointRight(2).setScale(0, RoundingMode.HALF_UP).longValueExact())
+    val paise = total.movePointRight(2).setScale(0, RoundingMode.HALF_UP)
+    return if (paise.abs() > MAX_PAISE) null else Paise(paise.toLong())
 }

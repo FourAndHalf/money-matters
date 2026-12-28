@@ -83,6 +83,9 @@ interface InvestDao {
 
     @Insert suspend fun insertLot(lot: LotEntity)
 
+    @Query("UPDATE lots SET fmv2018Paise = :fmvPaise WHERE id = :lotId")
+    suspend fun setFmv2018(lotId: String, fmvPaise: Long?)
+
     @Query("SELECT * FROM lots WHERE holdingId = :holdingId ORDER BY acquiredOn, id")
     suspend fun lotsForHolding(holdingId: String): List<LotEntity>
 
@@ -110,6 +113,9 @@ interface InvestDao {
 
     @Query("SELECT * FROM prices WHERE holdingId = :holdingId ORDER BY date DESC, id DESC LIMIT 1")
     suspend fun latestPrice(holdingId: String): PriceEntity?
+
+    @Query("SELECT * FROM prices WHERE holdingId = :holdingId AND date >= :date AND source = :source ORDER BY date, id LIMIT 1")
+    suspend fun firstPriceFrom(holdingId: String, date: String, source: String): PriceEntity?
 
     @Query("SELECT * FROM prices WHERE id = :id")
     suspend fun getPrice(id: Long): PriceEntity?

@@ -52,6 +52,7 @@ fun PricesScreen(
     var editing by remember { mutableStateOf(false) }
     var nseText by remember(sources) { mutableStateOf(sources.nseUrlTemplate) }
     var amfiText by remember(sources) { mutableStateOf(sources.amfiUrl) }
+    var bseText by remember(sources) { mutableStateOf(sources.bseUrlTemplate) }
     val margin = MoneyTheme.spacing.margin
     val status = WindowInsets.statusBars.asPaddingValues()
     Column(modifier.fillMaxSize()) {
@@ -92,7 +93,7 @@ fun PricesScreen(
             }
             item("sources") {
                 Module {
-                    ModuleHeader("Sources", subtitle = "Downloaded weekly, and whenever you refresh")
+                    ModuleHeader("Sources", subtitle = "The day's official files, fetched every evening and morning")
                     state.sources.forEachIndexed { i, s ->
                         ListRow(
                             title = s.name,
@@ -141,16 +142,17 @@ fun PricesScreen(
             }
             item("addresses") {
                 Module {
-                    ModuleHeader("Source addresses", subtitle = "NSE has moved its file before; change the address here if a download starts failing")
+                    ModuleHeader("Source addresses", subtitle = "Files like these do move; change the address here if a download keeps failing")
                     if (!editing) {
                         Pill("Change addresses", { editing = true })
                     } else {
                         FormField("NSE closing prices (use {yyyyMMdd} for the trading day)", nseText, { nseText = it })
+                        Column(Modifier.padding(top = 10.dp)) { FormField("BSE closing prices (the same placeholder)", bseText, { bseText = it }) }
                         Column(Modifier.padding(top = 10.dp)) { FormField("AMFI NAVs", amfiText, { amfiText = it }) }
                         Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Pill("Save", { onSaveSources(PriceSources(nseText.trim(), amfiText.trim())); editing = false }, style = PillStyle.Primary)
-                            Pill("Reset", { nseText = PriceSources.Default.nseUrlTemplate; amfiText = PriceSources.Default.amfiUrl })
-                            Pill("Cancel", { editing = false; nseText = sources.nseUrlTemplate; amfiText = sources.amfiUrl })
+                            Pill("Save", { onSaveSources(PriceSources(nseText.trim(), amfiText.trim(), bseText.trim())); editing = false }, style = PillStyle.Primary)
+                            Pill("Reset", { nseText = PriceSources.Default.nseUrlTemplate; amfiText = PriceSources.Default.amfiUrl; bseText = PriceSources.Default.bseUrlTemplate })
+                            Pill("Cancel", { editing = false; nseText = sources.nseUrlTemplate; amfiText = sources.amfiUrl; bseText = sources.bseUrlTemplate })
                         }
                     }
                 }

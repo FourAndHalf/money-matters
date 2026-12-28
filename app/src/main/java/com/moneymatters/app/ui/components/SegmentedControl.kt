@@ -1,7 +1,6 @@
 package com.moneymatters.app.ui.components
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -32,7 +31,7 @@ import com.moneymatters.app.ui.theme.MoneyTheme
 
 /**
  * A small, fixed set of mutually exclusive options in one pill container (design/DESIGN.md →
- * Segmented controls). A single continuous raised thumb glides to the selected segment; others are
+ * Segmented controls). A single raised thumb stretches across to the selected segment; others are
  * muted text. Prefer this over toggled [Pill]s for a short, fixed choice like "Everyday / Accountant".
  */
 @Composable
@@ -59,15 +58,11 @@ fun <T> SegmentedControl(
             .padding(3.dp),
     ) {
         val segmentWidth = maxWidth / options.size
-        val thumbOffset by animateDpAsState(
-            targetValue = segmentWidth * selectedIndex,
-            animationSpec = if (reducedMotion) snap() else MoneyTheme.motion.snappyDp,
-            label = "segmentedThumbOffset",
-        )
+        val (thumbStart, thumbWidth) = animateThumb(segmentWidth * selectedIndex, segmentWidth)
         Box(
             Modifier
-                .offset(x = thumbOffset)
-                .width(segmentWidth)
+                .offset(x = thumbStart)
+                .width(thumbWidth)
                 .fillMaxHeight()
                 .softShadow(pillShape, strength = 0.5f)
                 .clip(pillShape)
@@ -83,7 +78,7 @@ fun <T> SegmentedControl(
                 val isSelected = option == selectedOption
                 val textColor by animateColorAsState(
                     targetValue = if (isSelected) c.ink else c.muted,
-                    animationSpec = MoneyTheme.motion.snappyColor,
+                    animationSpec = if (reducedMotion) snap() else MoneyTheme.motion.snappyColor,
                     label = "segmentedTextColor",
                 )
                 val interactionSource = remember { MutableInteractionSource() }

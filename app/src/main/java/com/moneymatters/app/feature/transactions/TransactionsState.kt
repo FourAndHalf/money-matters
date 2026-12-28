@@ -49,11 +49,19 @@ data class TransactionsState(val groups: List<DayGroup>, val accounts: List<Stri
 }
 
 @Immutable
-data class TransactionFilters(val query: String = "", val status: TxnStatus? = null, val account: String? = null)
+data class TransactionFilters(val query: String = "", val status: TxnStatus? = null, val account: String? = null, val uncategorized: Boolean = false) {
+    /** How many filters are on, not counting the search, which is always in sight. */
+    val count: Int get() = listOf(status != null, account != null, uncategorized).count { it }
+}
+
+/** Filters another page asks for: Home's "3 drafts waiting" opens the list on just those drafts. */
+@Immutable
+data class TxnRequest(val status: TxnStatus? = null, val uncategorized: Boolean = false)
 
 /** Applies [filters] to every group, dropping days left with nothing to show. Pure, no I/O. */
 fun TransactionsState.filtered(filters: TransactionFilters): List<DayGroup> {
     fun matches(t: TransactionSummary): Boolean {
+        if (filters.uncategorized && !t.uncategorized) return false
         if (filters.status != null && t.status != filters.status) return false
         if (filters.account != null && t.accountName != filters.account) return false
         val q = filters.query.trim()

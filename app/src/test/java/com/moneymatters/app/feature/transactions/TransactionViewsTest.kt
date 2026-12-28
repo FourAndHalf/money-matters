@@ -17,6 +17,7 @@ import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -155,6 +156,7 @@ class TransactionViewsScreenTest {
     @Test fun `filters apply to every view`() {
         show()
         compose.onNodeWithText("Monthly").performClick()
+        compose.onNodeWithContentDescription("Filters").performClick()
         compose.onNodeWithTag("status-filter-Draft").performClick()
         assertEquals(0, compose.onAllNodesWithText("October 2026").fetchSemanticsNodes().size)
     }

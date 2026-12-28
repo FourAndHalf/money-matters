@@ -44,7 +44,7 @@ New code lives in `core/invest` (pure, tested math) and `feature/invest` (state 
 
 **Stock buy.** Dr `Assets:Stocks:<Name>` (qty, price, cost incl. charges), Cr bank. Charges are capitalised into the lot's cost (plan.html). Creates a lot.
 
-**Stock/MF sale.** Dr bank (proceeds net of charges), Cr holding (cost of lots consumed FIFO), Cr/Dr `Income:Capital Gains:{STCG|LTCG}:{Equity|Other}` for the difference. A sale spanning lots of different ages posts one gain line per bucket.
+**Stock/MF sale.** Dr bank (proceeds net of charges), Cr holding (cost of lots consumed FIFO), Cr/Dr `Income:Capital Gains` for the difference, one line per sale. Short or long term, equity or not, and slab-taxed gains are worked out from the lots, never from the category.
 
 **MF lump sum and SIP** (via In Transit, as in plan.html):
 - Day 0: Dr `Assets:Investments:In Transit`, Cr bank. Shows in the In Transit list.
@@ -59,6 +59,7 @@ New code lives in `core/invest` (pure, tested math) and `feature/invest` (state 
 - Open: Dr `Assets:FD:<Bank, date>` (one account per FD), Cr bank. Writes a `fixed_deposit` row.
 - Interest accrues monthly at close: Dr FD account (accrued), Cr `Income:Interest`; TDS: Dr `Assets:TDS Receivable`, Cr FD account.
 - Maturity or break: Dr bank, Cr FD account; break penalty is Dr `Expenses:Fees`. Auto-renew opens the next FD from the proceeds.
+- Checking it against a statement stores the confirmed value and its day on the deposit (schema v19). The gap is booked as interest on that day and later interest accrues from that value. Interest already booked for a later day is brought back in line the same way, so nothing counts twice.
 - Day-count and compounding go in one tested function. Break-today value uses the penalty, with no penalty inside 30 days of maturity (plan.html).
 
 ## 5. Screens
@@ -98,10 +99,15 @@ Stocks first means the lot engine, Portfolio and net worth change are proven on 
 
 ## 9. Notes from building the price download (slice 5)
 
-- Formats were checked against the live files on 22 Oct 2026. AMFI's `NAVAll.txt` has eight columns (scheme code, ISIN payout/growth, ISIN reinvestment, name, plan, option, NAV, date), redirects from `www.amfiindia.com` to `portal.amfiindia.com`, carries frozen rows with old dates, zero NAVs and NAVs with up to eight decimals (rounded to four). NSE's `BhavCopy_NSE_CM_0_0_0_<yyyyMMdd>_F_0000.csv.zip` is found at `nsearchives.nseindia.com`, needs browser-like headers, and 404s on market holidays, so the downloader walks back up to seven weekdays.
-- Staleness is worked out when a price is read (older than eight days is shown as Stale, even a manual one) as well as when it is stored, so an old number is never passed off as current.
+- Formats were checked against the live files on 22 Oct 2026. AMFI's `NAVAll.txt` has eight columns (scheme code, ISIN payout/growth, ISIN reinvestment, name, plan, option, NAV, date), redirects from `www.amfiindia.com` to `portal.amfiindia.com`, carries frozen rows with old dates, zero NAVs and NAVs with up to eight decimals (rounded to four). NSE's `BhavCopy_NSE_CM_0_0_0_<yyyyMMdd>_F_0000.csv.zip` is found at `nsearchives.nseindia.com` and 404s on market holidays, so the downloader walks back up to seven weekdays.
+- Staleness is worked out when a price is read (older than five days is shown as Stale, even a manual one) as well as when it is stored, so an old number is never passed off as current.
 - A download that disagrees with a manual price for the same day by more than 1% marks both as Mismatch; the Prices screen lets you keep either one.
-- The weekly job runs on Saturday at 09:00 with a network constraint (WorkManager). It only needs the INTERNET permission added for this slice; nothing else in the app uses the network.
+- Prices are fetched twice a day (WorkManager, about 19:30 once closes are out and 07:30 once NAVs are), and on opening the Invest tab if anything held is behind the latest day that should be out. A source that has just answered is left alone for three hours, a lost connection for fifteen minutes. "Behind" knows weekends, not holidays, so a holiday costs one extra request.
+- Requests are made under the app's own name, not a browser's. Checked on 27 Dec 2026: NSE, BSE and AMFI all serve their files to it. This was checked from a server, not from a phone.
+- AMFI is read from `portal.amfiindia.com` directly; the older address only redirects there. A stored copy of the old default moves on by itself; an address you typed stays.
+- **BSE stands by for NSE.** It publishes the same UDiFF columns as a plain CSV. It is asked only for holdings NSE left without a price, whether NSE failed or doesn't list them, and matches on ISIN alone, because a symbol can mean another company there. On a day with no trading BSE answers with its home page and status 200, so an HTML answer counts as "no file that day".
+- A holding matched by its NSE symbol keeps the ISIN found that way, if it had none and no other holding has it.
+- An exchange-traded fund's type is learned from the category it sits under in AMFI's file. Categories that could be anything ("Other ETF", balanced advantage, multi-asset) are left for you to set.
 
 ## 10. Month-end close (P17)
 
@@ -109,19 +115,26 @@ Stocks first means the lot engine, Portfolio and net worth change are proven on 
 - Closing needs the month name typed, locks the month's entries, and writes a row to `closed_periods` (schema v9) whose SHA-256 hash covers the month's entries, the price snapshot and the previous close's hash. Re-checking the chain shows any month whose entries changed afterwards.
 - A new entry or edit dated inside a closed month is refused; corrections go through a prior-period adjustment.
 - Holdings are not revalued with ledger entries: market value is computed when read, so the close records the price snapshot instead.
-- Balance confirmation is kept for the session only; it is a tick-off, not stored data.
+- Balance confirmation is kept for the session only; it is a tick-off, not stored data. An account that agreed with a statement from the month end or later (`statement_checks`, schema v19) needs no confirmation. Holdings are checked by units and are left out of the rupee balances.
+- A clean start writes one `closed_periods` row with `unchecked` set, covering everything after the last close (or since 1900) up to the chosen month end. Its hash also covers the figures that were given.
 
 ## 11. Capital gains and tax estimate (the P20 capital-gains part)
 
-- The Capital gains screen adds, per financial year, listed-equity (stocks and equity-oriented funds) results after loss set-off, the yearly long-term exemption used, an estimated tax, and losses carried forward. Set-off: a loss in the year offsets the other kind of gain first; losses brought forward (up to 8 years) are used oldest first, short-term losses against short then long gains, long-term losses against long gains only.
-- It also shows this year's tax-free room against the long-term gain that selling today would realise (a hint, nothing is recorded).
-- Rates and the exemption are versioned in `assets/tax/capital_gains.json` (20% short, 12.5% long, Rs 1,25,000 exemption from 23 Jul 2024; 15%, 10%, Rs 1,00,000 before). **They are the Finance Act 2024 figures and are unverified against the Income-tax Act 2025.** The estimate uses the rates on the year's last day, so a year that straddled 23 Jul 2024 is approximate, and it leaves out cess and surcharge.
-- Other assets (non-equity funds, debt funds) are listed in the totals but not netted or taxed here.
+- For each financial year the Capital gains & tax screen shows the money made, the result after loss set-off, the exemption used, an estimated tax with cess, and the losses carried on. Stocks, funds and bonds are all in it.
+- Rates, holding periods, the exemption, cess, stamp duty and the name of the law live in `assets/tax/capital_gains.json`, keyed by the date they start. Each sale is taxed at the rate on its own day, so 2024-25, whose rates changed on 23 July 2024, comes out right; the exemption is the year's.
+- **Checked against the text of the Income-tax Act 2025 as amended by the Finance Act 2026:** 20% on short-term equity (section 196), 12.5% on other long-term gains (197), 12.5% on long-term equity above Rs 1,25,000 (198), holding periods (2(101)), funds taxed at slab rate (76), 31 January 2018 values (90), losses (108, 111). **Not checked against a source text:** the rules for sales before April 2026 and the 4% cess.
+- Holding periods: 12 months for shares, equity funds, listed bonds and exchange-traded funds; 24 for other funds (36 before 23 July 2024). Debt funds bought from April 2023 are always at slab rate. Gold and overseas funds were too until March 2025, and have a long term again since.
+- Set-off: a long-term loss only offsets long-term gains, a short-term loss offsets either. Long-term losses are used first, since the others can do more later. Unused losses carry on for eight years, oldest used first.
+- Equity bought before February 2018 is taxed only on the gain since 31 January 2018, once you give the price of that day on the holding's edit page. The books still show the money really made; the difference is its own line.
+- "Tax if sold today" also says what the sale would add to this year's tax, given what has already been sold.
+- The estimate leaves out gains at your slab rate, surcharge, any rebate, and long-term gains on other assets before 23 July 2024, which depended on inflation-adjusted cost.
+- The screen also shows this year's tax-free room against the long-term gain that selling today would realise (a hint, nothing is recorded).
+- An unallotted fund order shows the units its NAV works out to, after stamp duty and cut to three decimals. You accept or type over them; nothing is allotted by itself.
 - Not built: fund overlap (no source for fund holdings), regime comparison, advance tax and deductions.
 
 ## 12. Bonds, and editing and deleting what you entered
 
-**Bonds.** A bond is a holding like a stock: units bought at a net rupee amount, FIFO lots, a manual price (no feed covers bonds), market value in net worth. It also carries a coupon (basis points a year) and a maturity date (schema v11, both optional). Coupons are booked like dividends, as income under `Income:Interest` (dividends stay under `Income:Dividends`), and count towards the holding's return. Bonds count as debt in the allocation. Gains use the non-equity holding-period rule; the tax figures are the same unverified estimate as everything else in section 11. **Not built:** bond maturity on the ladder, accrued interest, and redemption as a distinct entry (sell the units at the redemption amount).
+**Bonds.** A bond is a holding like a stock: units bought at a net rupee amount, FIFO lots, a price from the exchange files when it is listed and has an ISIN (a manual one otherwise), market value in net worth. It also carries a coupon (basis points a year) and a maturity date (schema v11, both optional). Coupons are booked like dividends, as income under `Income:Interest` (dividends stay under `Income:Dividends`), and count towards the holding's return. Bonds count as debt in the allocation. A bond is taken to be listed, so its gains are long-term after 12 months; see section 11. **Not built:** bond maturity on the ladder, accrued interest, and redemption as a distinct entry (sell the units at the redemption amount).
 
 **Editing.** A holding's name, symbol, ISIN, fund class, exit load, coupon and maturity can be corrected without touching its lots or entries. A buy or sell can be changed (date, units, amount, account): the old entry is removed and the new one booked in one step, or nothing changes. A deposit's rate, compounding, maturity, renewal and penalty can always change; its principal and start date only until interest has been booked. A SIP's amount, day and account can change; paid instalments keep their amount.
 

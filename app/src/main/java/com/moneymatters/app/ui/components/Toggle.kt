@@ -26,7 +26,7 @@ private val TrackWidth = 48.dp
 private val TrackHeight = 28.dp
 private val TrackPadding = 3.dp
 private val ThumbSize = 22.dp
-private val ThumbPressedWidth = 25.dp
+private val ThumbPressedWidth = 27.dp
 
 /**
  * Bespoke Paper & Ink pill toggle (48×28dp track, 22dp thumb) with spring travel, subtle thumb
@@ -45,7 +45,7 @@ fun Toggle(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Modif
     val thumbWidth by animateDpAsState(targetThumbWidth, dpSpec, label = "toggleThumbWidth")
     val innerWidth = TrackWidth - TrackPadding * 2
     val targetOffset = if (checked) innerWidth - targetThumbWidth else 0.dp
-    val thumbOffset by animateDpAsState(targetOffset, dpSpec, label = "toggleThumbOffset")
+    val thumbOffset by animateDpAsState(targetOffset, if (reducedMotion) snap() else MoneyTheme.motion.momentumDp, label = "toggleThumbOffset")
 
     val trackColor by animateColorAsState(
         targetValue = if (checked) c.anchor else c.surfaceHigh,

@@ -149,7 +149,7 @@
         <div class="card"><h4>True double-entry</h4><ul><li>Every transaction balances (debits = credits)</li><li>Real balance sheet, income statement, cash flow, trial balance</li></ul></div>
         <div class="card"><h4>Accountability</h4><ul><li>Lock on reconcile, explicit month-end close</li><li>Decision tags, impact prompt, weekly regret review</li></ul></div>
         <div class="card"><h4>Leeway &amp; runway</h4><ul><li>Safe-to-spend and daily allowance until payday</li><li>Runway ladder: cash → +FDs → +markets (stress-tested)</li></ul></div>
-        <div class="card"><h4>Investments</h4><ul><li>Stocks, mutual funds, FDs with lots and FIFO</li><li>Weekly prices, explicit download-status flags</li></ul></div>
+        <div class="card"><h4>Investments</h4><ul><li>Stocks, mutual funds, FDs with lots and FIFO</li><li>Daily prices, explicit download-status flags</li></ul></div>
         <div class="card"><h4>Indian tax</h4><ul><li>Income-tax Act 2025, tax year Apr–Mar</li><li>Rules stored as data per tax year</li></ul></div>
         <div class="card"><h4>Insights</h4><ul><li>Rules engine computes on device</li><li>AI writes the weekly summary from aggregates only</li></ul></div>
       </div>
@@ -170,7 +170,7 @@
         <tr><td>Investments</td><td>Stocks, mutual funds (lump sum and SIP) and FDs only. Build order: stocks, then MFs, then FDs, then SIPs</td></tr>
         <tr><td>Net worth basis</td><td>Market value: holdings count at their latest price (with its status badge), while the ledger itself keeps cost until the month-end revaluation entry. EPF is tracked as an account but kept out of net worth</td></tr>
         <tr><td>Unrealized gains</td><td>Posted to <code>Equity:Unrealized Gains</code>, so they never touch the income statement</td></tr>
-        <tr><td>Prices</td><td>Weekly. AMFI (MF) and NSE (stocks) downloaded automatically; manual fallback; every price carries a status badge.</td></tr>
+        <tr><td>Prices</td><td>Daily. AMFI (MF) and NSE (stocks and listed bonds, with BSE standing by) downloaded automatically; manual fallback; every price carries a status badge.</td></tr>
         <tr><td>Runway stress drops</td><td>Equity MF 30%, stocks 40%, cash/FD 0% (editable)</td></tr>
         <tr><td>Emergency fund</td><td>₹5,00,000, checked against 9 × essential monthly spend</td></tr>
         <tr><td>Wealth goal</td><td>₹1 Crore invested by age 30 (20 Nov 2029)</td></tr>
@@ -182,7 +182,10 @@
         <tr><td>Lock</td><td>Locks on cold start and after the chosen time in the background (immediately / 1 min / 5 min, default 1 min; rotation doesn't count). Platform BiometricPrompt on Android 9+, passcode otherwise. Five free tries, then a 30s wait that doubles per miss up to 1 hour, persisted across restarts. Settings → Security can switch the lock off (the saved passcode is kept, so switching it back on needs no setup); off, the app opens straight to the books. Home-screen widgets: a net worth widget (4×1, or 4×2 with assets and liabilities) and an Add / Accounts pair (2×1 side by side, 2×2 stacked). The net worth widget reads an encrypted snapshot the app refreshes whenever it is open, and shows dots instead of figures while the app lock is on (it shows them when the lock is off); it has no controls of its own, and a tap opens the app, which locks as usual. The integrity hash chain lands separately.</td></tr>
         <tr><td>Drafts</td><td>Shown in lists and ledgers with a Draft badge, but never counted in a balance, running balance or month total until posted</td></tr>
         <tr><td>Visual design</td><td>"Paper &amp; Ink" (<code>design/DESIGN.md</code>): warm paper or near-black canvas, white or graphite modules on a hairline, Geist for words and JetBrains Mono for figures only. No accent colour: the ink anchor carries emphasis, and colour still means only gain, loss, warning or a milestone.</td></tr>
-        <tr><td>Home (Phase 1)</td><td>Simple Home from the ledger: net worth, month so far (from the month start day), drafts waiting, accounts, recent entries. The full dashboard replaces it in Phase 3.</td></tr>
+        <tr><td>Account cards</td><td>Only bank accounts, cash in hand and credit cards get a card, in Accounts and on Home. Deposits, investments and loans are rows in their groups; one that was pinned stays pinned in the data but no longer shows on Home.</td></tr>
+        <tr><td>Motion</td><td>Expressive, spring-based motion throughout (<code>design/DESIGN.md</code> → Motion): it can be interrupted, never blocks a tap, never shows an amount that isn't true, and falls back to instant changes or plain fades when the system's animations are off.</td></tr>
+        <tr><td>Home (Phase 1)</td><td>Simple Home from the ledger: the month so far (from the month start day) leads, with net worth as one row into Accounts; then "Needs you", the pinned cards and recent entries. The full dashboard replaces it in Phase 3.</td></tr>
+        <tr><td>Arrangement</td><td>Each tab answers one question, has one hero, and explains each figure in one place (<code>design/DESIGN.md</code> → Arrangement). Anything waiting shows in one list on Home and nowhere else asks for attention: overdue EMIs and missed SIPs, those due soon (EMIs from 5 days ahead), budgets that are over, uncategorized entries, drafts, prices to review, broken recurring rules, a month ready to close. Each row opens the place that settles it.</td></tr>
       </table></div>
     </section>
 
@@ -193,7 +196,7 @@
         <tr><th>Layer</th><th>Choice</th><th>Why</th></tr>
         <tr><td>Language / UI</td><td>Kotlin + Jetpack Compose</td><td>Native; full access to SMS and notifications for later automation</td></tr>
         <tr><td>Database</td><td>Room (SQLite) + SQLCipher</td><td>Encrypted, offline, relational; immutability enforced with SQL triggers</td></tr>
-        <tr><td>Background</td><td>WorkManager</td><td>Recurring entries, reminders, weekly price download, insight runs, auto-backup</td></tr>
+        <tr><td>Background</td><td>WorkManager</td><td>Recurring entries, reminders, price download morning and evening, insight runs, auto-backup</td></tr>
         <tr><td>Security</td><td>BiometricPrompt + Android Keystore</td><td>Fingerprint lock; keys stay in hardware</td></tr>
         <tr><td>Backup</td><td>Encrypted export to file / Google Drive</td><td>No server required</td></tr>
         <tr><td>Export</td><td>CSV, Excel, PDF reports, Beancount</td><td>Portable, future-proof books</td></tr>
@@ -259,9 +262,9 @@ Dr  Assets:Tax:TDS Receivable       10,000
         <li><strong>Draft / Posted:</strong> editable, and deletable (an investment, deposit or SIP delete removes its entries from every page and recalculates; see invest-plan.md section 12). Every edit and every deletion goes to the audit log.</li>
         <li><strong>Reconciled:</strong> locked. Corrections are a reversal plus a new entry.</li>
         <li><strong>Month closed:</strong> no create, edit or delete for anything dated in that month, enforced by SQLite triggers. No reopen.</li>
-        <li><strong>Months close in order.</strong> A later month can't be closed before an earlier one.</li>
+        <li><strong>Months close in order.</strong> A later month can't be closed before an earlier one. A clean start closes every open month up to its date together, as one link in the hash chain.</li>
         <li><strong>Late discoveries</strong> are posted in the current open month as <em>prior-period adjustments</em> linked to the closed month.</li>
-        <li><strong>Tamper evidence:</strong> each closed month stores a hash of its entries chained to the previous month's hash, verified at app start.</li>
+        <li><strong>Tamper evidence:</strong> each closed month stores a hash of its entries chained to the previous month's hash, verified at app start. The one-time merge of the capital gains categories moved closed entries too; each moved leg keeps the category it was closed under, and the hash is checked against that.</li>
         <li><strong>Year end (31 Mar):</strong> closing entries move net income to <code>Equity:Retained Net Worth</code>.</li>
       </ul>
       <h3>Close checklist (all required)</h3>
@@ -321,7 +324,7 @@ Daily allowance = Safe to spend ÷ days until next payday</code></pre>
       <ul>
         <li><strong>Holdings are asset accounts with a commodity</strong> (units). Postings carry the quantity, unit price and rupee amount.</li>
         <li><strong>Every purchase is a lot</strong> (date, units, cost including stamp duty and brokerage, lock-in date, 31 Jan 2018 value for grandfathering). Sales use lots FIFO.</li>
-        <li><strong>Book value</strong> (cost) lives in the ledger. <strong>Market value</strong> comes from weekly prices. Net worth on Home and Accounts uses market value (cost for any holding with no price yet), labelled "as of last price". The official revaluation entry is still posted once a month at close.</li>
+        <li><strong>Book value</strong> (cost) lives in the ledger. <strong>Market value</strong> comes from daily prices. Net worth on Home and Accounts uses market value (cost for any holding with no price yet), labelled "as of last price". The official revaluation entry is still posted once a month at close.</li>
         <li><strong>Trade entry:</strong> one net rupee amount per trade (brokerage, STT and stamp duty are not itemised).</li>
         <li><strong>EPF</strong> is an asset account flagged "not in net worth"; it is shown in its own group and excluded from net worth, the wealth goal and runway.</li>
         <li><strong>Investing is not spending.</strong> Savings rate and investment rate are reported separately.</li>
@@ -340,7 +343,7 @@ Day 1   Dr  Assets:MF:PPFAS Flexi  (123.456 u @ ₹81.00)   10,000
       <h4>Sale (lots used FIFO)</h4>
       <pre><code>Dr  Assets:HDFC                                   15,000
     Cr  Assets:MF:PPFAS Flexi (cost of oldest lots)        11,200
-    Cr  Income:Capital Gains:LTCG:Equity                     3,800</code></pre>
+    Cr  Income:Capital Gains                                 3,800</code></pre>
       <h4>Month-end revaluation</h4>
       <pre><code>Dr  Assets:MF:PPFAS Flexi:Revaluation        4,500
     Cr  Equity:Unrealized Gains                    4,500</code></pre>
@@ -358,10 +361,10 @@ Day 1   Dr  Assets:MF:PPFAS Flexi  (123.456 u @ ₹81.00)   10,000
       <h2>Prices</h2>
       <ul>
         <li><strong>Mutual funds:</strong> AMFI's public daily NAV file (semicolon-separated: scheme code, ISINs, name, NAV, date). Wound-up schemes sit in the file frozen at their last NAV, so the <em>row date</em> is always checked.</li>
-        <li><strong>Stocks:</strong> NSE's public end-of-day price file (UDiFF format). One file covers every stock, so it's one download a week. NSE has moved this file before (July 2024) and is changing distribution again in 2026, so the source URL is a <strong>setting</strong>. Downloads use browser-like headers, retries with backoff, and rate limiting.</li>
+        <li><strong>Stocks:</strong> NSE's public end-of-day price file (UDiFF format). One file a day covers every stock and listed bond. NSE has moved this file before (July 2024), so the source URL is a <strong>setting</strong>. What NSE has no price for is looked up in BSE's file of the same format. Requests carry the app's own name, and a source that has just answered isn't asked again for three hours.</li>
         <li><strong>FDs:</strong> no price needed. Value is calculated from the rate and compounding.</li>
         <li><strong>Matching by ISIN</strong>, never by name. A stock saved without an ISIN is matched on its exchange symbol instead (series EQ first); a fund with no ISIN can't be matched and is listed as such in the download log.</li>
-        <li><strong>Schedule:</strong> Saturday morning, for the last trading day (NSE holiday calendar aware).</li>
+        <li><strong>Schedule:</strong> every evening and morning, and on opening Invest if a price is behind.</li>
       </ul>
       <h3>Price status badges</h3>
       <div class="table-wrap"><table>
@@ -381,7 +384,7 @@ Day 1   Dr  Assets:MF:PPFAS Flexi  (123.456 u @ ₹81.00)   10,000
       <h2>Markets: watchlist, screener, mood, alerts</h2>
       <p>Inspired by Tickertape's six headline tools, built only from data the app can get for free. Nothing is mocked: a measure without enough history says so, and the missing feeds are named.</p>
       <ul>
-        <li><strong>Price history:</strong> the same NSE end-of-day file as the weekly price download, but kept for every EQ/BE/BZ stock (open, high, low, close, previous close, volume) for about a year. "Update" fetches missing days; "Fill gaps (a year)" backfills. A 404 day is a holiday and is skipped; any other failure stops the run and keeps what was stored. A nightly job (19:00) tops it up and runs alerts once there are rules or history.</li>
+        <li><strong>Price history:</strong> the same NSE end-of-day file as the daily price download, but kept for every EQ/BE/BZ stock (open, high, low, close, previous close, volume) for about a year. "Update" fetches missing days; "Fill gaps (a year)" backfills. A 404 day is a holiday and is skipped; any other failure stops the run and keeps what was stored. A nightly job (19:00) tops it up and runs alerts once there are rules or history.</li>
         <li><strong>Watchlist and alerts:</strong> stocks you follow without owning. Rules: price above/below, one-day move, 50-day average cross, 52-week high/low, RSI over 70 or under 30, volume over twice the 1-month average. A rule fires only when its condition turns from false to true, and a new rule remembers whether it already holds, so nothing fires on creation. Fired alerts are always listed in the app; a notification is sent too if the permission is granted.</li>
         <li><strong>Screener:</strong> 13 price and volume measures, conditions combined with AND, five preset screens, and saved screens.</li>
         <li><strong>Scorecard:</strong> 0 to 10 for performance, trend, entry point and liquidity, ranked against <em>all</em> NSE stocks (no sector data offline, so the peer group is the whole market). Red flags come from the NSE series (BE/BZ), a sharp one-day fall, distance below the 200-day average or the 52-week high, and thin trading.</li>
@@ -435,7 +438,7 @@ Day 1   Dr  Assets:MF:PPFAS Flexi  (123.456 u @ ₹81.00)   10,000
         <li><strong>Freelance:</strong> gross receipts, presumptive taxation (old 44ADA, 50% deemed profit) vs actual expenses, and TDS deducted by clients as a receivable.</li>
         <li><strong>Advance tax:</strong> required once liability after TDS exceeds ₹10,000. Reminders on 15 Jun, 15 Sep, 15 Dec and 15 Mar (15 / 45 / 75 / 100%).</li>
         <li><strong>Deductions:</strong> progress against limits, flagged by whether each counts under your chosen regime.</li>
-        <li><strong>Capital gains:</strong> per lot. Short- vs long-term by holding period (12 months listed equity, 24 others), ₹1.25L equity LTCG exemption tracker, gains-harvesting nudge in Feb/Mar, losses carried forward up to 8 years.</li>
+        <li><strong>Capital gains:</strong> per lot. Short- vs long-term by holding period (12 months listed, 24 others), each sale at the rate of its day, 31 January 2018 values for older equity, ₹1.25L equity LTCG exemption tracker, gains-harvesting nudge in Feb/Mar, losses carried forward up to 8 years.</li>
         <li><strong>FD interest:</strong> taxed on accrual, with TDS credit.</li>
         <li><strong>GST alert</strong> as freelance receipts approach ₹20L.</li>
         <li><strong>Year-end pack</strong> to cross-check against Form 16, AIS and 26AS.</li>
@@ -460,13 +463,13 @@ Day 1   Dr  Assets:MF:PPFAS Flexi  (123.456 u @ ₹81.00)   10,000
       <h2>Navigation</h2>
       <div class="table-wrap"><table>
         <tr><th>Bottom tab</th><th>Contains</th></tr>
-        <tr><td>Home</td><td>Dashboard</td></tr>
+        <tr><td>Home</td><td>The month so far, what needs you, pinned cards, recent entries</td></tr>
         <tr><td>Transactions</td><td>List, calendar, monthly views, search</td></tr>
-        <tr><td>Accounts</td><td>Account tree, cards, loans, reconciliation</td></tr>
-        <tr><td>Invest</td><td>Portfolio, holdings, prices</td></tr>
-        <tr><td>More</td><td>Budgets, goals, reports, close, insights, tax, recurring, settings</td></tr>
+        <tr><td>Accounts</td><td>Net worth, cards, account groups with totals, loans, reconciliation</td></tr>
+        <tr><td>Invest</td><td>Portfolio, holdings, deposits, SIPs, allocation; prices, gains and markets as pages</td></tr>
+        <tr><td>More</td><td>Plan ahead (budgets, recurring, loans, goals) · Look back (reports, close, audit log, insights, tax) · App and data (settings, backup)</td></tr>
       </table></div>
-      <p>A floating <strong>+</strong> button on every tab opens Quick Add.</p>
+      <p>A floating <strong>+</strong> button on every tab opens Quick Add. Back returns to Home before it leaves the app.</p>
     </section>
 
     <!-- ============================================================ -->
@@ -514,13 +517,15 @@ Day 1   Dr  Assets:MF:PPFAS Flexi  (123.456 u @ ₹81.00)   10,000
         <h3>Quick Add / transaction entry <span class="id">P04</span> <span class="tag p1">Phase 1</span></h3>
         <ul>
           <li>Types: expense, income, transfer, card payment, investment buy/sell, dividend</li>
-          <li>Amount field on the system keyboard, with + − × ÷ chaining and a live result</li>
-          <li>Payee memory: typing "Swiggy" fills in category, account, payment method and need/want</li>
+          <li>Opens ready to type: the amount is entered straight into the large figure, on the system keyboard, with + − × ÷ chaining</li>
+          <li>Paid from (or received into) starts as the account last used for that kind of entry; card payment and investment kinds wait until there is an account for them</li>
+          <li>Category and accounts are pills, most used first, with a search behind "More"; Today and Yesterday are one tap. A transfer or card payment needs no payee and names itself</li>
+          <li>Payee memory: picking "Swiggy" fills in category, account, payment method and need/want</li>
           <li>Fields: date (closed months blocked), account, category, payment method (UPI, card, net banking, cash), need/want/investment, planned/unplanned, note</li>
           <li>Templates for frequent entries</li>
           <li>Split / multi-posting editor (salary, EMI, split bills)</li>
           <li>Save as draft or post; live "✓ Balanced" check</li>
-          <li>Journal preview toggle (shown automatically the first few times for each new entry type)</li>
+          <li>Journal preview toggle once the entry has both sides (shown automatically the first few times for each new entry type)</li>
         </ul>
       </div>
 
@@ -537,9 +542,9 @@ Day 1   Dr  Assets:MF:PPFAS Flexi  (123.456 u @ ₹81.00)   10,000
         <h3>Transactions <span class="id">P06</span> <span class="tag p1">Phase 1–2</span></h3>
         <ul>
           <li>Views: daily list, calendar (daily totals), weekly, monthly, summary</li>
-          <li>Search and filters (account, category, payee, tag, status, amount, date)</li>
+          <li>Search, with filters behind one button (account, category, payee, tag, status, amount, date); active ones show as removable chips</li>
           <li>Status badges: draft / posted / reconciled / locked / prior-period adjustment</li>
-          <li>Suspense inbox: categorize uncategorized entries in bulk</li>
+          <li>To categorize: the first few entries without a category, with the rest one tap away; bulk categorizing comes later</li>
           <li>Accountant mode: Dr/Cr columns</li>
         </ul>
       </div>
@@ -550,6 +555,7 @@ Day 1   Dr  Assets:MF:PPFAS Flexi  (123.456 u @ ₹81.00)   10,000
           <li>All fields, decision tags and reason</li>
           <li>Journal view (postings, balanced badge)</li>
           <li>Audit history (every change with before and after values)</li>
+          <li>The edit form is Quick Add's, filled in: amount, name, category or accounts, date, note and tags. Editing is also where a draft is posted and an uncategorized entry gets its category. The accounts of a split, loan, deposit, holding or opening balance stay fixed there</li>
           <li>Actions depend on status: edit (draft/posted), reverse (reconciled), prior-period adjustment (closed month)</li>
         </ul>
       </div>
@@ -557,7 +563,7 @@ Day 1   Dr  Assets:MF:PPFAS Flexi  (123.456 u @ ₹81.00)   10,000
       <div class="page">
         <h3>Accounts <span class="id">P08</span> <span class="tag p1">Phase 1–2</span></h3>
         <ul>
-          <li>Account tree grouped by type, with balances and a net worth total</li>
+          <li>Account tree grouped by type, with balances and a net worth total. An asset that isn't a bank, cash, deposit or holding is under Other assets</li>
           <li>Credit cards: outstanding, statement date, due date, available limit, interest-risk flag</li>
           <li>Loans: outstanding principal, EMI schedule, interest paid</li>
           <li>Earmarks / sinking funds (emergency, Diwali, insurance…)</li>
@@ -577,10 +583,12 @@ Day 1   Dr  Assets:MF:PPFAS Flexi  (123.456 u @ ₹81.00)   10,000
       <div class="page">
         <h3>Reconciliation <span class="id">P10</span> <span class="tag">Phase 2</span></h3>
         <ul>
-          <li>Enter the actual balance from your bank, statement or wallet</li>
-          <li>Tick off matching entries; the difference is shown live</li>
-          <li>Resolve the difference: add a missing entry, or post to <code>Expenses:Unaccounted</code> with a note</li>
-          <li>Finish, which locks the ticked entries</li>
+          <li>Each account is asked only what its statement can answer, for the date on the statement</li>
+          <li><strong>Bank, card, cash, loan, EPF, PPF:</strong> enter the balance. The app ticks the entries that add up to it, leaving out one or two that haven't reached the bank if that is exactly the gap; the ticks can be changed</li>
+          <li><strong>Any difference gets a reason:</strong> interest, contribution, bank charge, tax deducted, a missing entry, or don't know (<code>Expenses:Unaccounted</code>, with a note). Only the reasons that fit the account and direction are offered, and nothing is booked until you confirm it</li>
+          <li><strong>Fixed deposit:</strong> enter its value, or the interest so far. The gap is booked as interest, and later interest starts from the confirmed value, so a new rate never changes what came before</li>
+          <li><strong>Stocks, funds, bonds:</strong> enter the units only. Prices are ignored; a mismatch leads to the holding to add the missing trade, and never books rupees</li>
+          <li>Finishing locks the ticked entries and records that the account agreed on that date, which the month-end close accepts</li>
         </ul>
       </div>
 
@@ -627,8 +635,8 @@ Day 1   Dr  Assets:MF:PPFAS Flexi  (123.456 u @ ₹81.00)   10,000
       <div class="page">
         <h3>Prices <span class="id">P15</span> <span class="tag">Phase 2</span></h3>
         <ul>
-          <li>Status bar per source (NSE, AMFI): health, last success, failure reason, Retry, Change source URL</li>
-          <li>Weekly snapshot table: holding, ISIN, price, date, source, status badge</li>
+          <li>Status bar per source (NSE, BSE, AMFI): health, last success, failure reason, Retry, Change source URL</li>
+          <li>Snapshot table: holding, ISIN, price, date, source, status badge</li>
           <li>Manual price entry and confirmation; resolve mismatch / stale / suspicious</li>
           <li>Download log (every attempt, HTTP status, rows matched)</li>
         </ul>
@@ -649,7 +657,8 @@ Day 1   Dr  Assets:MF:PPFAS Flexi  (123.456 u @ ₹81.00)   10,000
         <h3>Month-end close <span class="id">P17</span> <span class="tag">Phase 2</span></h3>
         <ul>
           <li>Close checklist with live ✓ / ✗ per item and a link to fix each</li>
-          <li>Balance confirmation per account</li>
+          <li>Balance confirmation per account: check it against the statement, or confirm it on your word</li>
+          <li><strong>Start clean from a date</strong> (offered when two or more months are open): give the real balances, deposit values and units for a month end. Account gaps are booked against the opening balance and deposit gaps as interest, then everything up to that day locks in one step as a single close marked "not checked". An account left blank keeps the books' figure. Needs no drafts before the date and the month name typed; it can't be undone</li>
           <li>Holdings: confirm units and price snapshot; post accrued interest and revaluations</li>
           <li>Preview of the month-end report</li>
           <li>Close month: type the month name to confirm (irreversible), which computes and chains the hash</li>
@@ -695,7 +704,7 @@ Day 1   Dr  Assets:MF:PPFAS Flexi  (123.456 u @ ₹81.00)   10,000
         <ul>
           <li>Profile, month start day, tax regime</li>
           <li>Security: passcode, biometric, timeout</li>
-          <li>Category and account tree editor; essential flags</li>
+          <li>Accounts &amp; categories, in two views, each with a second toggle: Accounts into Assets and Liabilities, Categories into Expenses and Income. Accounts use the Accounts tab's groups and order; expenses split into Essentials and Everything else. What the app keeps for itself (opening balance, TDS to claim back, money in transit) and what is archived are folded at the end. A row opens in place to change it</li>
           <li>Display: accountant mode, number format</li>
           <li>Accountability: impact threshold (50%), decision-tag prompts, review day</li>
           <li>Runway: stress drops, liquidity tiers</li>
@@ -715,7 +724,7 @@ Day 1   Dr  Assets:MF:PPFAS Flexi  (123.456 u @ ₹81.00)   10,000
       <div class="table-wrap"><table>
         <tr><th>Phase</th><th>Scope</th><th>Pages</th></tr>
         <tr><td>1. Ledger core</td><td>Account tree, balanced journal, lifecycle, audit log, quick entry, payee memory, biometric lock, encrypted backup</td><td>P01, P02, P04, P06, P07, P08, P09, P21, simple P03</td></tr>
-        <tr><td>2. Parity + investments</td><td>Cards, EMIs, recurring, budgets, calendar, stats, reconciliation, month-end close &amp; reports, stocks/MFs/FDs, weekly prices</td><td>P10–P15, P17, P18</td></tr>
+        <tr><td>2. Parity + investments</td><td>Cards, EMIs, recurring, budgets, calendar, stats, reconciliation, month-end close &amp; reports, stocks/MFs/FDs, daily prices</td><td>P10–P15, P17, P18</td></tr>
         <tr><td>3. Your additions</td><td>Leeway, runway ladder, impact prompt, goals, sinking funds, income buffer, tax</td><td>P03 (full), P05, P16, P20</td></tr>
         <tr><td>4. Intelligence</td><td>Rules engine, alerts, AI weekly summary, weekly review</td><td>P19</td></tr>
         <tr><td>5. Automation</td><td>Statement and CAS import, then SMS / notification parsing</td><td>Import flows</td></tr>
@@ -728,7 +737,7 @@ Day 1   Dr  Assets:MF:PPFAS Flexi  (123.456 u @ ₹81.00)   10,000
       <ul>
         <li><strong>Monthly investable amount <em>X</em>:</strong> to be measured from 2–3 months of tracked data.</li>
         <li><strong>Trading:</strong> intraday / F&amp;O is out of scope for now (it's taxed as business income, which needs separate handling). Delivery-based stocks only.</li>
-        <li><strong>Tax figures:</strong> verify every rate, limit and section mapping against the official Income-tax Act 2025 text before building Phase 3.</li>
+        <li><strong>Tax figures:</strong> verify every rate, limit and section mapping against the official Income-tax Act 2025 text before building Phase 3. Capital gains are done for sales from April 2026; the earlier years' rules and the cess still need a source.</li>
         <li><strong>NSE source:</strong> confirm the current UDiFF file path at build time; NSE distribution changes are ongoing in 2026.</li>
         <li><strong>App visual design:</strong> next step, built from this page list.</li>
       </ul>

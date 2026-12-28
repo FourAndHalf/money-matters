@@ -38,9 +38,10 @@ class AnalyticsStateTest {
     private lateinit var ledger: LedgerRepository
     private lateinit var invest: InvestRepository
     private lateinit var bank: String
+    private lateinit var db: MoneyMattersDatabase
 
     @Before fun setUp() {
-        val db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), MoneyMattersDatabase::class.java).allowMainThreadQueries().build()
+        db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), MoneyMattersDatabase::class.java).allowMainThreadQueries().build()
         ledger = LedgerRepository(db)
         invest = InvestRepository(db, ledger, rules)
         runBlocking { bank = ledger.createAccount("HDFC Bank", AccountType.Asset, kind = AccountKind.Bank) }
@@ -183,13 +184,13 @@ class AnalyticsStateTest {
         assertEquals(500.rupees, sale.cost)
     }
 
-    @Test fun `register totals equal the gain accounts`() {
+    @Test fun `register totals equal the gains category`() {
         val infy = stock("INFY")
         buy(infy, LocalDate.of(2025, 1, 10), 10, 1_000)
         buy(infy, LocalDate.of(2026, 1, 10), 10, 1_500)
         sell(infy, LocalDate.of(2026, 5, 1), 15, 2_700)
         val year = state().gainsByYear.single()
-        val gains = runBlocking { ledger.accountBalance(ledger.accountIdByName("Income:Capital Gains:LTCG:Equity")!!) } + runBlocking { ledger.accountBalance(ledger.accountIdByName("Income:Capital Gains:STCG:Equity")!!) }
+        val gains = runBlocking { ledger.accountBalance(ledger.accountIdByName("Income:Capital Gains")!!) }
         assertEquals(-year.total.value, gains.value)
         // 10 units at 100 plus 5 at 150 cost 1,750, so 2,700 of proceeds is a 950 gain.
         assertEquals(950.rupees, year.total)
@@ -204,9 +205,38 @@ class AnalyticsStateTest {
         buy(infy, LocalDate.of(2024, 1, 10), 10, 1_000)
         sell(infy, LocalDate.of(2026, 5, 1), 10, 3_001_000 / 10 * 10)
         val year = state(with = taxRules).gainsByYear.single()
-        val equity = year.equity!!
-        assertEquals(3_000_000.rupees, equity.longNet)
+        val equity = year.tax!!
+        assertEquals(3_000_000.rupees, equity.equityLong)
         assertEquals(1_25_000.rupees, equity.exemptionUsed)
+    }
+
+    @Test fun `a sale of old shares books the money made, and is taxed on the gain since 2018`() {
+        val shipped = CapitalGainsRules.parse(java.io.File("src/main/assets/tax/capital_gains.json").readText())
+        val infy = stock("INFY")
+        buy(infy, LocalDate.of(2015, 1, 10), 10, 1_000)
+        runBlocking { InvestRepository(db, ledger, shipped).updateHolding(infy, "INFY", "INFY", null, null, null, fmv2018 = UnitPrice.rupees(300)) }
+        sell(infy, LocalDate.of(2026, 5, 1), 10, 5_000)
+        val year = state(with = shipped).gainsByYear.single()
+        assertEquals(4_000.rupees, year.total)
+        assertEquals(2_000.rupees, year.long)
+        assertEquals(2_000.rupees, year.relief)
+        assertEquals("Income-tax Act 2025, sections 196 to 198", year.tax!!.basis)
+    }
+
+    @Test fun `the tax preview says what the sale would add to this year's tax`() {
+        val shipped = CapitalGainsRules.parse(java.io.File("src/main/assets/tax/capital_gains.json").readText())
+        val infy = stock("INFY")
+        buy(infy, today.minusMonths(2), 10, 1_000)
+        price(infy, 200)
+        assertEquals(com.moneymatters.app.core.money.Paise(208_00), state(with = shipped).details.getValue(infy).taxPreview!!.addedTax) // 20% of 1,000 and cess
+        assertNull("no rates in the data, no estimate", state().details.getValue(infy).taxPreview!!.addedTax)
+    }
+
+    @Test fun `gold is its own slice, and an exchange-traded gold fund isn't equity`() {
+        val gold = stock("GOLDBEES", class_ = FundClass.Gold)
+        buy(gold, LocalDate.of(2025, 1, 10), 10, 1_000)
+        assertEquals(listOf("Gold & silver"), state().analytics.allocation.map { it.label })
+        assertEquals("Gold & silver ETF", state().holdings.single().classLabel)
     }
 
     @Test fun `harvest room is this year's exemption less what is used, capped by the gain available`() {

@@ -3,6 +3,7 @@ package com.moneymatters.app.core.invest
 import androidx.room.withTransaction
 import com.moneymatters.app.core.ledger.AccountKind
 import com.moneymatters.app.core.ledger.AccountType
+import com.moneymatters.app.core.ledger.CAPITAL_GAINS_ACCOUNT
 import com.moneymatters.app.core.ledger.IllegalLifecycleTransitionException
 import com.moneymatters.app.core.ledger.LedgerRepository
 import com.moneymatters.app.core.ledger.MoneyMattersDatabase
@@ -12,6 +13,7 @@ import com.moneymatters.app.core.money.Paise
 import com.moneymatters.app.core.money.UnitPrice
 import com.moneymatters.app.core.money.Units
 import com.moneymatters.app.core.money.impliedPrice
+import com.moneymatters.app.core.money.marketValue
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 import java.util.UUID
@@ -33,11 +35,12 @@ class InvestRepository(
 
     /** Every holding, lot, sale and price at one moment, re-read after any investment write. */
     fun snapshot(): Flow<InvestSnapshot> =
-        database.invalidationTracker.createFlow("holdings", "lots", "lot_consumptions", "prices", "corporate_actions", "pending_allotments", "fixed_deposits", "sip_plans", "sip_skips", "price_fetch_log").map {
-            database.withTransaction {
-                InvestSnapshot(dao.getAllHoldings(), dao.getAllLots(), dao.getAllConsumptions(), dao.getAllPrices(), dao.getAllCorporateActions(), dao.getAllPending(), dao.getAllFixedDeposits(), dao.getAllSipPlans(), dao.getAllSipSkips(), dao.getAllFetchLog())
-            }
-        }
+        database.invalidationTracker.createFlow("holdings", "lots", "lot_consumptions", "prices", "corporate_actions", "pending_allotments", "fixed_deposits", "sip_plans", "sip_skips", "price_fetch_log").map { read() }
+
+    /** The same, as it is now (see [LedgerRepository.read]). */
+    suspend fun read(): InvestSnapshot = database.withTransaction {
+        InvestSnapshot(dao.getAllHoldings(), dao.getAllLots(), dao.getAllConsumptions(), dao.getAllPrices(), dao.getAllCorporateActions(), dao.getAllPending(), dao.getAllFixedDeposits(), dao.getAllSipPlans(), dao.getAllSipSkips(), dao.getAllFetchLog())
+    }
 
     /**
      * Finds a holding by ISIN, then symbol (then, for a fund with no symbol, by its name), or creates it
@@ -138,7 +141,12 @@ class InvestRepository(
                 ),
             )
             dao.insertConsumptions(plan.consumed.map { LotConsumptionEntity(lotId = it.lotId, saleTransactionId = id, units = it.units.micro, costPaise = it.cost.value) })
-            plan.created.forEach { dao.insertLot(LotEntity(newId(), holdingId, it.acquiredOn.toString(), it.units.micro, it.cost.value, sourceTransactionId = id)) }
+            plan.created.forEachIndexed { i, lot ->
+                // A split lot stands in for the one it replaces, so it keeps that lot's 31 January 2018 value too.
+                val replaced = plan.consumed.getOrNull(i)
+                val fmv = replaced?.let { r -> dao.getLot(r.lotId)?.let { old -> old.fmv2018Paise?.let { proRata(Paise(it), r.units, Units(old.units)).value } } }
+                dao.insertLot(LotEntity(newId(), holdingId, lot.acquiredOn.toString(), lot.units.micro, lot.cost.value, fmv2018Paise = fmv, sourceTransactionId = id))
+            }
             dao.insertCorporateAction(
                 CorporateActionEntity(newId(), holdingId, if (kind == RestateKind.Split) CorporateActionKind.Split else CorporateActionKind.Bonus, date.toString(), ratioMicro = ratio.micro, transactionId = id),
             )
@@ -201,9 +209,8 @@ class InvestRepository(
 
     /**
      * Sells [units] first-in-first-out from lots bought on or before [date], paying [proceeds]
-     * (net of every charge) into [toAccountId]. The gain or loss is posted to a capital-gains account
-     * per term, split by each lot's own holding period, which comes from the tax rules for the holding's
-     * kind. Locked units (ELSS) can't be sold, and debt fund units bought after the cutoff are slab-taxed.
+     * (net of every charge) into [toAccountId]. The gain or loss goes to [CAPITAL_GAINS_ACCOUNT] as
+     * one line; the capital gains register splits it by term from the lots. Locked units (ELSS) can't be sold.
      */
     suspend fun sell(
         holdingId: String,
@@ -228,18 +235,16 @@ class InvestRepository(
             }
             val consumed = allocateFifo(eligible, units)
             val cost = Paise(consumed.sumOf { it.cost.value })
-            val acquired = eligible.associate { it.id to it.acquiredOn }
-            val rule = if (holding.isEquityOriented) rules.listedEquity(date) else rules.other(date)
-            val slabFrom = if (holding.fundClass == FundClass.Debt) rules.debtSlabFrom(date) else null
-            val buckets = splitGain(proceeds, consumed.map { DatedConsumption(it, acquired.getValue(it.lotId)) }, date, rule, slabFrom)
 
             val postings = mutableListOf(
                 PostingLine(toAccountId, debit = proceeds),
                 PostingLine(holding.accountId, credit = cost, units = units, unitPrice = price),
             )
-            for (bucket in buckets) {
-                val gainsAccount = ledger.createAccountIfAbsent(gainAccountName(holding, bucket.term), AccountType.Income)
-                postings += if (bucket.gain.value > 0) PostingLine(gainsAccount, credit = bucket.gain) else PostingLine(gainsAccount, debit = -bucket.gain)
+            // One leg for the whole sale: the ledger holds the money made, and the register works out the tax from the lots.
+            val gain = proceeds - cost
+            if (gain.value != 0L) {
+                val gainsAccount = ledger.createAccountIfAbsent(CAPITAL_GAINS_ACCOUNT, AccountType.Income)
+                postings += if (gain.value > 0) PostingLine(gainsAccount, credit = gain) else PostingLine(gainsAccount, debit = -gain)
             }
             val id = ledger.postTransaction(date, payee, postings, memo = memo, tags = tags)
             dao.insertConsumptions(consumed.map { LotConsumptionEntity(lotId = it.lotId, saleTransactionId = id, units = it.units.micro, costPaise = it.cost.value) })
@@ -278,12 +283,43 @@ class InvestRepository(
 
     /**
      * Books the interest earned to [asOf] (capped at maturity) that the ledger doesn't hold yet, as income.
-     * A deposit's posted interest is its balance above principal, so this is always the exact top-up.
+     * A deposit's posted interest is its balance above principal on that day, so this is always the exact top-up. Interest
+     * already booked for later days is then brought back in line (see [settleLater]).
      */
     suspend fun accrueInterest(depositAccountId: String, asOf: LocalDate): Paise = ledger.inTransaction {
         val deposit = requireOpenDeposit(depositAccountId)
-        val valuation = depositValuation(deposit, ledger.accountBalance(depositAccountId), asOf)
-        postInterestAdjustment(deposit, valuation.accruedInterest - valuation.postedInterest, asOf)
+        val owed = Paise(deposit.principalPaise) + deposit.interestTo(asOf) - ledger.balanceOn(depositAccountId, asOf)
+        if (owed != Paise.Zero) {
+            postInterestAdjustment(deposit, owed, asOf)
+            settleLater(deposit, asOf)
+        }
+        owed
+    }
+
+    /**
+     * Sets a deposit to what its statement says it was worth on [date], principal included. What the books are short of
+     * (or over) is booked as interest that day, and later interest starts from the confirmed value. Returns what was booked.
+     */
+    suspend fun confirmDeposit(depositAccountId: String, date: LocalDate, value: Paise): Paise = ledger.inTransaction {
+        val deposit = requireOpenDeposit(depositAccountId)
+        require(value.value >= deposit.principalPaise) { "That is less than the amount deposited" }
+        require(!date.isBefore(LocalDate.parse(deposit.startDate))) { "That is before the deposit started" }
+        deposit.confirmedOn?.let { require(!date.isBefore(LocalDate.parse(it))) { "This deposit was already confirmed on a later day" } }
+        val gap = value - ledger.balanceOn(depositAccountId, date)
+        postInterestAdjustment(deposit, gap, date)
+        val confirmed = deposit.copy(confirmedOn = date.toString(), confirmedValuePaise = value.value)
+        dao.updateFixedDeposit(confirmed)
+        settleLater(confirmed, date)
+        gap
+    }
+
+    /** Interest was booked for [date] while later interest already stood: the difference is taken back (or added) on the day of the last entry, so nothing counts twice. */
+    private suspend fun settleLater(deposit: FixedDepositEntity, date: LocalDate) {
+        // A confirmed day is settled on its own as well, so the books still show what the statement did.
+        val days = listOfNotNull(deposit.confirmedOn?.let(LocalDate::parse)?.takeIf { it.isAfter(date) }, ledger.lastBookedAfter(deposit.accountId, date))
+        for (day in days.distinct().sorted()) {
+            postInterestAdjustment(deposit, Paise(deposit.principalPaise) + deposit.interestTo(day) - ledger.balanceOn(deposit.accountId, day), day)
+        }
     }
 
     /**
@@ -300,12 +336,13 @@ class InvestRepository(
             val start = LocalDate.parse(deposit.startDate)
             val maturity = LocalDate.parse(deposit.maturityDate)
             require(date.isAfter(start)) { "A deposit can't be closed before it starts" }
+            deposit.confirmedOn?.let { require(!date.isBefore(LocalDate.parse(it))) { "This deposit was confirmed on a later day, so it can't have closed before it" } }
             val principal = Paise(deposit.principalPaise)
             val posted = ledger.accountBalance(depositAccountId) - principal
             val owed = if (date.isBefore(maturity)) {
-                breakValue(principal, deposit.rateBps, deposit.compounding, start, maturity, date, deposit.penaltyBps).proceeds - principal
+                deposit.breakOn(date).proceeds - principal
             } else {
-                accruedInterest(principal, deposit.rateBps, deposit.compounding, start, date, maturity)
+                deposit.interestTo(date)
             }
             postInterestAdjustment(deposit, owed - posted, date)
             val balance = principal + owed
@@ -367,6 +404,9 @@ class InvestRepository(
         exitLoadDays: Int?,
         couponBps: Int? = null,
         maturityDate: LocalDate? = null,
+        /** What one unit held today was worth on 31 January 2018; null leaves the lots' values alone unless [clearFmv2018]. */
+        fmv2018: UnitPrice? = null,
+        clearFmv2018: Boolean = false,
     ) = ledger.inTransaction {
         val holding = requireHolding(holdingId)
         val cleanSymbol = symbol?.trim()?.uppercase()?.takeIf { it.isNotEmpty() }
@@ -379,12 +419,24 @@ class InvestRepository(
         dao.updateHolding(
             holding.copy(
                 symbol = cleanSymbol, isin = cleanIsin,
-                fundClass = if (holding.instrument == Instrument.MutualFund) fundClass else holding.fundClass,
+                fundClass = if (holding.instrument == Instrument.Bond) holding.fundClass else fundClass,
                 exitLoadDays = if (holding.instrument == Instrument.MutualFund) exitLoadDays else holding.exitLoadDays,
                 couponBps = if (holding.instrument == Instrument.Bond) couponBps else holding.couponBps,
                 maturityDate = if (holding.instrument == Instrument.Bond) maturityDate?.toString() else holding.maturityDate,
             ),
         )
+        if (fmv2018 != null || clearFmv2018) {
+            for (lot in lotsHeldIn2018(holdingId)) dao.setFmv2018(lot.id, fmv2018?.let { marketValue(Units(lot.units), it).value })
+        }
+    }
+
+    /** The lots whose cost can be lifted to their 31 January 2018 value: bought before the cutoff, and not since replaced by a split. */
+    suspend fun lotsHeldIn2018(holdingId: String): List<LotEntity> {
+        val holding = requireHolding(holdingId)
+        val cutoff = rules.treatment(holding, LocalDate.now()).grandfatheredBefore ?: return emptyList()
+        val splits = dao.getAllCorporateActions().mapNotNull { it.transactionId }.toSet()
+        val replaced = dao.consumptionsForHolding(holdingId).filter { it.saleTransactionId in splits }.map { it.lotId }.toSet()
+        return dao.lotsForHolding(holdingId).filter { LocalDate.parse(it.acquiredOn).isBefore(cutoff) && it.id !in replaced }
     }
 
     /**
@@ -492,7 +544,7 @@ class InvestRepository(
         val moneyChanged = principal.value != deposit.principalPaise || start.toString() != deposit.startDate
         if (moneyChanged) {
             val openId = deposit.openTransactionId ?: throw IllegalLifecycleTransitionException("This deposit's opening entry isn't recorded, so its principal and start date can't change")
-            if (ledger.accountBalance(accountId).value != deposit.principalPaise) {
+            if (deposit.confirmedOn != null || ledger.accountBalance(accountId).value != deposit.principalPaise) {
                 throw IllegalLifecycleTransitionException("Interest has been booked on this deposit, so its principal and start date can't change")
             }
             val other = ledger.accountIdsIn(openId).first { it != accountId }
@@ -643,9 +695,45 @@ class InvestRepository(
 
     suspend fun holdings(): List<HoldingEntity> = dao.getAllHoldings()
 
+    /** Holdings with units left, or an order on its way: the ones worth a price. */
+    suspend fun heldHoldings(): List<HoldingEntity> {
+        val waiting = dao.getAllPending().filter { it.isOpen }.map { it.holdingId }.toSet()
+        return dao.getAllHoldings().filter { h -> h.id in waiting || openLots(h.id).any { it.remainingUnits.micro > 0 } }
+    }
+
+    /** Every download attempt, oldest first. */
+    suspend fun fetchLog(): List<PriceFetchLogEntity> = dao.getAllFetchLog()
+
     /** Each holding's display name (its account's name), by holding id. */
     suspend fun holdingNames(): Map<String, String> =
         dao.getAllHoldings().associate { h -> h.id to (database.ledgerDao().getAccount(h.accountId)?.name ?: h.symbol ?: h.id) }
+
+    /** Fills in an ISIN the exchange gave for a holding that has none, so every other source can find it too. Never replaces one. */
+    suspend fun learnIsin(holdingId: String, isin: String) {
+        val holding = requireHolding(holdingId)
+        if (holding.isin == null && dao.holdingByIsin(isin) == null) dao.updateHolding(holding.copy(isin = isin))
+    }
+
+    /** Records what an exchange-traded fund invests in, as its AMFI category says, unless a type has been chosen already. */
+    suspend fun learnFundClass(holdingId: String, fundClass: FundClass) {
+        val holding = requireHolding(holdingId)
+        if (holding.instrument == Instrument.Stock && holding.fundClass == null) dao.updateHolding(holding.copy(fundClass = fundClass))
+    }
+
+    /**
+     * What an open order should have been allotted, from the first downloaded NAV on or after [from] (its order date by
+     * default): the money less stamp duty, divided by that NAV, cut to the three decimals fund houses allot. Null while there is no such NAV.
+     */
+    suspend fun expectedAllotment(pendingId: String, from: LocalDate? = null): ExpectedAllotment? {
+        val pending = dao.getPending(pendingId) ?: return null
+        val start = from ?: LocalDate.parse(pending.orderDate)
+        val nav = dao.firstPriceFrom(pending.holdingId, start.toString(), PriceSourceId.Amfi.key) ?: return null
+        val date = LocalDate.parse(nav.date)
+        val net = rules.afterStampDuty(Paise(pending.amountPaise), date)
+        // paise ÷ (1/10,000 rupee) × 10⁸ micro-units, cut to thousandths of a unit.
+        val micro = java.math.BigInteger.valueOf(net.value).multiply(java.math.BigInteger.valueOf(100_000_000)).divide(java.math.BigInteger.valueOf(nav.price)).toLong()
+        return ExpectedAllotment(date, UnitPrice(nav.price), Units(micro / 1_000 * 1_000)).takeIf { it.units.micro > 0 }
+    }
 
     suspend fun logFetch(entry: PriceFetchLogEntity) = dao.insertFetchLog(entry)
 
@@ -698,15 +786,13 @@ class InvestRepository(
 
     private suspend fun requireHolding(id: String) = dao.getHolding(id) ?: throw NoSuchElementException("No holding with id $id")
 
-    private fun gainAccountName(holding: HoldingEntity, term: GainTerm): String = when (term) {
-        GainTerm.Slab -> "Income:Capital Gains:Slab"
-        else -> "Income:Capital Gains:${if (term == GainTerm.Short) "STCG" else "LTCG"}:${if (holding.isEquityOriented) "Equity" else "Other"}"
-    }
-
     /** ELSS units are locked for three years from each purchase or allotment. */
     private fun defaultLock(holding: HoldingEntity, date: LocalDate): LocalDate? =
         if (holding.fundClass == FundClass.Elss) date.plusYears(ELSS_LOCK_YEARS) else null
 }
+
+/** The units an order should bring at the NAV of [date]. A suggestion: the fund house's statement is what counts. */
+data class ExpectedAllotment(val date: LocalDate, val nav: UnitPrice, val units: Units)
 
 /** Everything the Invest tab reads, in one consistent view. */
 data class InvestSnapshot(
@@ -732,8 +818,8 @@ const val IN_TRANSIT = "Assets:Investments:In Transit"
 
 private const val ELSS_LOCK_YEARS = 3L
 
-/** A price older than this many days is shown as stale however it was obtained (the weekly download leaves a week's gap). */
-const val STALE_DAYS = 8L
+/** A price older than this many days is shown as stale however it was obtained: longer than any run of market holidays. */
+const val STALE_DAYS = 5L
 
 /** The `source` of a price typed in by hand. */
 const val MANUAL_SOURCE = "manual"
