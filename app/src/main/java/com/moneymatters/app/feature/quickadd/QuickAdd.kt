@@ -55,18 +55,21 @@ fun automaticPayee(kind: EntryKind, from: String, to: String): String = if (kind
 fun EntryKind.matchesTo(account: AccountEntity): Boolean = when (this) {
     EntryKind.Expense -> account.type == AccountType.Expense
     EntryKind.Income, EntryKind.InvestSell, EntryKind.Dividend -> account.type == AccountType.Asset
-    EntryKind.Transfer -> account.type == AccountType.Asset || account.type == AccountType.Liability
+    // A kuri is paid week by week on its own page, so it always knows which weeks are done.
+    EntryKind.Transfer -> (account.type == AccountType.Asset || account.type == AccountType.Liability) && account.kind != AccountKind.Kuri
     EntryKind.CardPayment -> account.type == AccountType.Liability && account.kind == AccountKind.CreditCard
     EntryKind.InvestBuy -> account.type == AccountType.Asset && account.kind == AccountKind.Investment
 }
 
-internal val PAYMENT_KINDS = setOf(AccountKind.Bank, AccountKind.Cash, AccountKind.CreditCard)
+// A broker account pays its own charges, so it can pay for an expense too.
+internal val PAYMENT_KINDS = setOf(AccountKind.Bank, AccountKind.Cash, AccountKind.CreditCard, AccountKind.Broker)
 
 /** Which accounts the "from" (credited) side may pick from, archived accounts always excluded. */
 fun EntryKind.matchesFrom(account: AccountEntity): Boolean = when (this) {
     // What you pay with: a bank account, cash in hand, or (for an expense) a credit card. Loans, deposits and holdings aren't wallets.
     EntryKind.Expense -> account.kind in PAYMENT_KINDS
-    EntryKind.CardPayment, EntryKind.InvestBuy -> account.kind == AccountKind.Bank || account.kind == AccountKind.Cash
+    EntryKind.CardPayment -> account.kind == AccountKind.Bank || account.kind == AccountKind.Cash
+    EntryKind.InvestBuy -> account.kind == AccountKind.Bank || account.kind == AccountKind.Cash || account.kind == AccountKind.Broker
     EntryKind.Transfer -> account.type == AccountType.Asset || account.type == AccountType.Liability
     EntryKind.Income, EntryKind.Dividend -> account.type == AccountType.Income
     EntryKind.InvestSell -> account.type == AccountType.Asset && account.kind == AccountKind.Investment

@@ -274,7 +274,7 @@ class MoneyMattersAppNavigationTest {
         compose.onNodeWithText("Look back").assertIsDisplayed()
         compose.onNodeWithText("Home").assertIsDisplayed()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/more_light.png")
-        compose.onNodeWithText("Budgets").assertDoesNotExist() // this build has no budgets behind it
+        compose.onNodeWithText("Your four numbers").assertDoesNotExist() // this build has nothing behind it
         compose.onNodeWithText("Audit log").performClick()
         compose.onNodeWithText("Home").assertIsNotDisplayed()
         compose.onNodeWithContentDescription("Back").performClick()

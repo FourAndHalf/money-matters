@@ -2,8 +2,6 @@ package com.moneymatters.app.core.close
 
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
-import com.moneymatters.app.core.budget.BudgetEntity
-import com.moneymatters.app.core.budget.BudgetPeriod
 import com.moneymatters.app.core.invest.HoldingEntity
 import com.moneymatters.app.core.invest.Instrument
 import com.moneymatters.app.core.invest.InvestSnapshot
@@ -233,7 +231,7 @@ class MonthEndReportTest {
         ledger.postTransaction(LocalDate.parse(date), payee, listOf(PostingLine(debit, debit = amount.rupees), PostingLine(credit, credit = amount.rupees)), status = status, tags = tags)
     }
 
-    private fun report(budgets: List<BudgetEntity> = emptyList()) = monthEndReport(runBlocking { ledger.snapshot().first() }, october, 1, budgets)
+    private fun report() = monthEndReport(runBlocking { ledger.snapshot().first() }, october, 1)
 
     @Test fun `income, expenses and the two rates are worked out from the books`() {
         val r = report()
@@ -264,15 +262,6 @@ class MonthEndReportTest {
         assertEquals(Paise.Zero, r.untagged)
         assertEquals(20_000.rupees, r.planned)
         assertEquals(9_000.rupees, r.unplanned)
-    }
-
-    @Test fun `monthly budgets are measured against the month, others are ignored`() {
-        val foodId = runBlocking { ledger.accountIdByName("Expenses:Food")!! }
-        val r = report(listOf(BudgetEntity("b", foodId, 8_000.rupees.value, BudgetPeriod.Monthly), BudgetEntity("w", rent, 1.rupees.value, BudgetPeriod.Weekly)))
-        val b = r.budgets.single()
-        assertEquals("Food", b.category)
-        assertTrue(b.isOver)
-        assertEquals(9_000.rupees, b.spent)
     }
 
     @Test fun `net worth runs from the start of the month to its end and the change equals the surplus`() {

@@ -116,11 +116,14 @@ class LedgerRepository(
         dao.updateAccount(account.copy(inNetWorth = inNetWorth))
     }
 
-    /** Says that an asset saved without a kind is really a bank account or cash, so it can be paid from. A kind already set stays. */
+    /**
+     * Says what an asset really is: a bank account, cash, or a broker account. It can be corrected later among those three,
+     * and its entries stay as they are. Deposits, holdings and kuris have terms behind them, so their kind never changes here.
+     */
     suspend fun setKind(id: String, kind: AccountKind) {
         val account = dao.getAccount(id) ?: throw NoSuchElementException("No account with id $id")
-        require(kind == AccountKind.Bank || kind == AccountKind.Cash) { "Only a bank account or cash can be set this way" }
-        require(account.type == AccountType.Asset && account.kind == null) { "${account.name} already has a kind" }
+        require(kind in PLAIN_KINDS) { "Only a bank account, cash or a broker account can be set this way" }
+        require(account.type == AccountType.Asset && (account.kind == null || account.kind in PLAIN_KINDS)) { "${account.name} can't become a different kind" }
         dao.updateAccount(account.copy(kind = kind))
     }
 
@@ -142,6 +145,13 @@ class LedgerRepository(
         val account = dao.getAccount(id) ?: throw NoSuchElementException("No account with id $id")
         require(account.type == AccountType.Asset) { "Only an asset can count towards a goal" }
         dao.updateAccount(account.copy(goal = goal))
+    }
+
+    /** Sets what money moved into an asset counts as, or null to go back to working it out from its kind. */
+    suspend fun setCountsAs(id: String, countsAs: CountsAs?) {
+        val account = dao.getAccount(id) ?: throw NoSuchElementException("No account with id $id")
+        require(account.type == AccountType.Asset) { "Only an asset can hold money set aside" }
+        dao.updateAccount(account.copy(countsAs = countsAs))
     }
 
     suspend fun unarchiveAccount(id: String) {
@@ -386,7 +396,7 @@ class LedgerRepository(
         val reversalId = newId()
         database.withTransaction {
             dao.insertTransaction(
-                TransactionEntity(reversalId, original.date, original.payee, "Reversal of $transactionId: $reason", TransactionStatus.Posted),
+                TransactionEntity(reversalId, original.date, original.payee, "$REVERSAL_MEMO$transactionId: $reason", TransactionStatus.Posted),
             )
             dao.insertPostings(inverted.toEntities(reversalId))
             // A reversed sale gives its lots their units back; a reversed purchase takes its (unused) lots away.

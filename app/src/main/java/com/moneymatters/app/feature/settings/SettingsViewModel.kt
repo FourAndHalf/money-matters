@@ -247,6 +247,10 @@ class SettingsViewModel(
         viewModelScope.launch { repo.setLiquidityTier(id, tier) }
     }
 
+    fun setCountsAs(id: String, countsAs: com.moneymatters.app.core.ledger.CountsAs?) {
+        viewModelScope.launch { repo.setCountsAs(id, countsAs) }
+    }
+
     fun setGoal(id: String, goal: com.moneymatters.app.core.ledger.AccountGoal?) {
         viewModelScope.launch { repo.setGoal(id, goal) }
     }

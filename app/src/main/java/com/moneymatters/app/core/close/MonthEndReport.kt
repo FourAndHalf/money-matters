@@ -1,9 +1,7 @@
 package com.moneymatters.app.core.close
 
-import com.moneymatters.app.core.budget.BudgetEntity
-import com.moneymatters.app.core.budget.BudgetPeriod
 import com.moneymatters.app.core.budget.DateRange
-import com.moneymatters.app.core.budget.spentIn
+import com.moneymatters.app.core.budget.MonthNumbers
 import com.moneymatters.app.core.ledger.AccountKind
 import com.moneymatters.app.core.ledger.AccountType
 import com.moneymatters.app.core.ledger.DecisionKind
@@ -18,10 +16,6 @@ import java.time.LocalDate
 /** An expense category compared with last month and with the average of the three months before it. */
 data class CategoryChange(val name: String, val current: Paise, val previous: Paise, val average: Paise) {
     val change: Paise get() = current - previous
-}
-
-data class BudgetResult(val category: String, val budget: Paise, val spent: Paise) {
-    val isOver: Boolean get() = spent.value > budget.value
 }
 
 data class EntryCounts(val posted: Int, val reconciled: Int, val locked: Int, val drafts: Int, val adjustments: Int)
@@ -47,7 +41,8 @@ data class MonthEndReport(
     val untagged: Paise,
     val planned: Paise,
     val unplanned: Paise,
-    val budgets: List<BudgetResult>,
+    /** The month's four numbers against its plan. */
+    val numbers: MonthNumbers?,
     val entries: EntryCounts,
     val netWorthStart: Paise,
     val netWorthEnd: Paise,
@@ -77,7 +72,7 @@ private fun netInvested(ledger: LedgerSnapshot, period: Period): Paise {
     return Paise(total)
 }
 
-fun monthEndReport(ledger: LedgerSnapshot, period: Period, monthStartDay: Int, budgets: List<BudgetEntity> = emptyList()): MonthEndReport {
+fun monthEndReport(ledger: LedgerSnapshot, period: Period, monthStartDay: Int, numbers: MonthNumbers? = null): MonthEndReport {
     val now = incomeStatement(ledger, rangeOf(period))
     val previousPeriod = periodContaining(period.start.minusDays(1), monthStartDay)
     val before = (1..3).runningFold(previousPeriod) { p, _ -> periodContaining(p.start.minusDays(1), monthStartDay) }.take(3)
@@ -111,10 +106,7 @@ fun monthEndReport(ledger: LedgerSnapshot, period: Period, monthStartDay: Int, b
         needs = sumWhere { it.decision == DecisionKind.Need }, wants = sumWhere { it.decision == DecisionKind.Want },
         investing = sumWhere { it.decision == DecisionKind.Investment }, untagged = sumWhere { it.decision == null },
         planned = sumWhere { it.plan == PlanKind.Planned }, unplanned = sumWhere { it.plan == PlanKind.Unplanned },
-        budgets = budgets.filter { it.period == BudgetPeriod.Monthly }.mapNotNull { b ->
-            val account = ledger.accounts.firstOrNull { it.id == b.accountId } ?: return@mapNotNull null
-            BudgetResult(account.name.substringAfterLast(':'), Paise(b.amountPaise), spentIn(b.accountId, ledger.accounts, ledger.transactions, ledger.postings, rangeOf(period)))
-        }.sortedByDescending { it.spent.value - it.budget.value },
+        numbers = numbers,
         entries = EntryCounts(
             allTxns.count { it.status == TransactionStatus.Posted }, allTxns.count { it.status == TransactionStatus.Reconciled },
             allTxns.count { it.status == TransactionStatus.Locked }, allTxns.count { it.status == TransactionStatus.Draft },

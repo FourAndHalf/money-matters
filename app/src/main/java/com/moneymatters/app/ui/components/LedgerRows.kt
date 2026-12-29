@@ -52,7 +52,8 @@ private fun AccountKind.icon() = when (this) {
     AccountKind.CreditCard -> MoneyIcons.Accounts
     AccountKind.Loan -> MoneyIcons.Percent
     AccountKind.FixedDeposit -> null
-    AccountKind.Investment -> MoneyIcons.Invest
+    AccountKind.Investment, AccountKind.Broker -> MoneyIcons.Invest
+    AccountKind.Kuri -> MoneyIcons.Refresh
 }
 
 private fun AccountKind.glyph() = when (this) {

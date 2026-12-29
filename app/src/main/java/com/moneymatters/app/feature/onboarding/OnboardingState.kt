@@ -31,7 +31,7 @@ data class NewAccountDraft(
 
 /** [AccountKind] is a UI grouping; the ledger only knows the five double-entry types. */
 fun AccountKind.toLedgerType() = when (this) {
-    AccountKind.Bank, AccountKind.Cash, AccountKind.FixedDeposit, AccountKind.Investment -> AccountType.Asset
+    AccountKind.Bank, AccountKind.Cash, AccountKind.FixedDeposit, AccountKind.Investment, AccountKind.Broker, AccountKind.Kuri -> AccountType.Asset
     AccountKind.CreditCard, AccountKind.Loan -> AccountType.Liability
 }
 
@@ -43,6 +43,8 @@ fun AccountKind.shortLabel() = when (this) {
     AccountKind.Loan -> "Loan"
     AccountKind.FixedDeposit -> "FD"
     AccountKind.Investment -> "Invest"
+    AccountKind.Broker -> "Broker"
+    AccountKind.Kuri -> "Kuri"
 }
 
 @Immutable

@@ -22,7 +22,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.moneymatters.app.core.budget.FourNumber
 import com.moneymatters.app.core.money.Paise
+import com.moneymatters.app.core.money.formatInr
+import com.moneymatters.app.feature.budgets.NumbersState
+import com.moneymatters.app.feature.budgets.PayBar
 import com.moneymatters.app.feature.accounts.AccountStack
 import com.moneymatters.app.feature.accounts.AccountSummary
 import com.moneymatters.app.feature.transactions.SummaryRow
@@ -83,6 +87,8 @@ fun HomeScreen(
     contentPadding: PaddingValues = PaddingValues(),
     attention: List<NeedsYouItem> = emptyList(),
     onAttention: (NeedsYouTarget) -> Unit = {},
+    numbers: NumbersState? = null,
+    onOpenNumbers: () -> Unit = {},
 ) {
     val margin = MoneyTheme.spacing.margin
     val status = WindowInsets.statusBars.asPaddingValues()
@@ -99,7 +105,7 @@ fun HomeScreen(
                 CircleIconButton(MoneyIcons.Settings, "Settings", onOpenSettings, size = 40.dp, iconSize = 18.dp)
             }
         }
-        padded(margin, "month") { MonthModule(state, onOpenAccounts) }
+        padded(margin, "month") { MonthModule(state, numbers, onOpenNumbers, onOpenAccounts) }
         if (attention.isNotEmpty()) padded(margin, "attention") { NeedsYouModule(attention, onAttention) }
         padded(margin, "accounts") {
             Column {
@@ -117,9 +123,13 @@ fun HomeScreen(
     }
 }
 
-/** What the month has cost so far, against what came in; net worth is one line here, because Accounts is where it is explained. */
+/**
+ * How the month is going. With pay to measure against it leads with what can still be spent freely, which is the one figure
+ * to act on; before that it is what the month has cost. Net worth is one line here, because Accounts is where it is explained.
+ */
 @Composable
-private fun MonthModule(state: HomeState, onOpenAccounts: () -> Unit) {
+private fun MonthModule(state: HomeState, numbers: NumbersState?, onOpenNumbers: () -> Unit, onOpenAccounts: () -> Unit) {
+    if (numbers != null && numbers.hasPay) return NumbersMonth(state, numbers, onOpenNumbers, onOpenAccounts)
     val c = MoneyTheme.colors
     val net = state.income - state.spent
     Module(shape = MoneyTheme.shapes.xl) {
@@ -142,6 +152,31 @@ private fun MonthModule(state: HomeState, onOpenAccounts: () -> Unit) {
         NavRow("Net worth", onOpenAccounts, divider = false) {
             MoneyText(state.netWorth, MoneyTheme.type.metricTable, showPaise = false)
         }
+    }
+}
+
+@Composable
+private fun NumbersMonth(state: HomeState, numbers: NumbersState, onOpenNumbers: () -> Unit, onOpenAccounts: () -> Unit) {
+    val c = MoneyTheme.colors
+    val m = numbers.current
+    val left = m.left(FourNumber.GuiltFree)
+    Module(shape = MoneyTheme.shapes.xl) {
+        Text(if (left.value >= 0) "Guilt-free money left" else "Past your guilt-free money by", style = MoneyTheme.type.bodySm, color = c.muted)
+        MoneyText(left.abs(), MoneyTheme.type.metricHero, showPaise = false, color = if (left.value >= 0) c.ink else c.negative, modifier = Modifier.padding(top = 6.dp, bottom = 14.dp))
+        PayBar(numbers)
+        Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            Column {
+                Text("Came in", style = MoneyTheme.type.bodySm, color = c.muted)
+                MoneyText(state.income, MoneyTheme.type.metricTable, showPaise = false, color = c.positive)
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text("Spent", style = MoneyTheme.type.bodySm, color = c.muted)
+                MoneyText(state.spent, MoneyTheme.type.metricTable, showPaise = false)
+            }
+        }
+        RowDivider()
+        NavRow("Your four numbers", onOpenNumbers, subtitle = "${(m.savings + m.investments).formatInr()} put away this month")
+        NavRow("Net worth", onOpenAccounts, divider = false) { MoneyText(state.netWorth, MoneyTheme.type.metricTable, showPaise = false) }
     }
 }
 

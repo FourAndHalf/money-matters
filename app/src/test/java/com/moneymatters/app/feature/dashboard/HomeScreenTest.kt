@@ -10,6 +10,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.moneymatters.app.core.budget.monthNumbers
+import com.moneymatters.app.core.budget.numbersState
 import com.moneymatters.app.core.ledger.LedgerSnapshot
 import com.moneymatters.app.feature.books.SampleBooks
 import com.moneymatters.app.feature.books.buildBooks
@@ -41,13 +43,22 @@ class HomeScreenTest {
     private val waiting = listOf(NeedsYouItem("Car loan EMI", "₹9,500 was due 2 days ago", "Overdue", Tone.Negative, NeedsYouTarget.Loan("car-loan"))) +
         needsYouItems(LocalDate.of(2026, 10, 20), SampleBooks.state.transactions)
 
-    private fun show(state: HomeState, dark: Boolean = false, attention: List<NeedsYouItem> = waiting) = compose.setContent {
+    private fun show(state: HomeState, dark: Boolean = false, attention: List<NeedsYouItem> = waiting, numbers: com.moneymatters.app.feature.budgets.NumbersState? = null) = compose.setContent {
         MoneyMattersTheme(darkTheme = dark) {
             // The app shell paints the canvas; do the same so the dark render is true to life.
             Box(Modifier.background(MoneyTheme.colors.canvas)) {
-                HomeScreen(state, attention = attention, onAttention = { target = it }, onOpenAccounts = { opened = "accounts" }, onOpenAccount = { opened = it }, onOpenTransactions = { opened = "transactions" }, onOpenTransaction = { opened = it })
+                HomeScreen(state, attention = attention, onAttention = { target = it }, numbers = numbers, onOpenNumbers = { opened = "numbers" }, onOpenAccounts = { opened = "accounts" }, onOpenAccount = { opened = it }, onOpenTransactions = { opened = "transactions" }, onOpenTransaction = { opened = it })
             }
         }
+    }
+
+    @Test fun `with pay to measure against, Home leads with the guilt-free money left`() {
+        show(SampleBooks.state.home, numbers = numbersState(monthNumbers(100_000, 48_000, 8_000, 5_000, 16_500)))
+        compose.onNodeWithText("Guilt-free money left").assertIsDisplayed()
+        compose.onNodeWithText("₹8,500").assertIsDisplayed()
+        compose.onNodeWithText("₹13,000 put away this month").performClick()
+        assertEquals("numbers", opened)
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/home_numbers_light.png")
     }
 
     @Test fun `the month leads, then what is waiting, accounts and recent entries`() {
@@ -79,7 +90,7 @@ class HomeScreenTest {
     }
 
     @Test fun `a long list folds after three, and opens on a tap`() {
-        show(SampleBooks.state.home, attention = List(6) { NeedsYouItem("Thing $it", "", "Due", Tone.Info, NeedsYouTarget.Budgets) })
+        show(SampleBooks.state.home, attention = List(6) { NeedsYouItem("Thing $it", "", "Due", Tone.Info, NeedsYouTarget.Numbers) })
         compose.onNodeWithText("Thing 2").assertIsDisplayed()
         compose.onNodeWithText("Thing 3").assertDoesNotExist()
         compose.onNodeWithText("3 more").performClick()

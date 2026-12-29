@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.moneymatters.app.core.ledger.LedgerRepository
 import com.moneymatters.app.core.ledger.LedgerSnapshot
+import com.moneymatters.app.core.money.Paise
 import com.moneymatters.app.core.ledger.TransactionStatus
 import com.moneymatters.app.core.ledger.TransactionTags
 import com.moneymatters.app.feature.transactions.EditEntryForm
@@ -140,6 +141,11 @@ class QuickAddViewModel(
     fun start() {
         val untouched = form.amount.value == 0L && form.payee.isBlank() && form.note.isBlank() && form.splits.isEmpty()
         if (untouched) form = form.copy(date = today())
+    }
+
+    /** Opens the form on moving [amount] to [toAccountId], from wherever the last transfer came from. */
+    fun startTransfer(amount: Paise, toAccountId: String?) {
+        form = QuickAddForm.empty(today()).copy(kind = EntryKind.Transfer, amount = amount, toAccountId = toAccountId)
     }
 
     fun reset() {

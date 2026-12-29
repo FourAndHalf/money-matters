@@ -37,6 +37,11 @@ import com.moneymatters.app.core.loan.LoanEntity
 import com.moneymatters.app.core.loan.LoanPaymentEntity
 import com.moneymatters.app.core.budget.BudgetEntity
 import com.moneymatters.app.core.budget.BudgetPeriod
+import com.moneymatters.app.core.budget.NumbersPlanEntity
+import com.moneymatters.app.core.kuri.KuriDao
+import com.moneymatters.app.core.kuri.KuriEntity
+import com.moneymatters.app.core.kuri.KuriNumberEntity
+import com.moneymatters.app.core.kuri.KuriPaymentEntity
 import com.moneymatters.app.core.recurring.Frequency
 import com.moneymatters.app.core.recurring.RecurringDao
 import com.moneymatters.app.core.recurring.RecurringRuleEntity
@@ -77,6 +82,9 @@ class LedgerConverters {
 
     @TypeConverter fun fromAccountGoal(value: AccountGoal?) = value?.name
     @TypeConverter fun toAccountGoal(value: String?) = value?.let(AccountGoal::valueOf)
+
+    @TypeConverter fun fromCountsAs(value: CountsAs?) = value?.name
+    @TypeConverter fun toCountsAs(value: String?) = value?.let(CountsAs::valueOf)
 
     @TypeConverter fun fromBudgetPeriod(value: BudgetPeriod) = value.name
     @TypeConverter fun toBudgetPeriod(value: String) = BudgetPeriod.valueOf(value)
@@ -121,9 +129,10 @@ class MergeCapitalGainsV18 : AutoMigrationSpec {
         HoldingEntity::class, LotEntity::class, LotConsumptionEntity::class, PriceEntity::class,
         FixedDepositEntity::class, SipPlanEntity::class, CorporateActionEntity::class, PendingAllotmentEntity::class, SipSkipEntity::class, PriceFetchLogEntity::class,
         ClosedPeriodEntity::class, StatementCheckEntity::class, CreditCardEntity::class, RecurringRuleEntity::class, BudgetEntity::class, LoanEntity::class, LoanPaymentEntity::class,
-        MarketBarEntity::class, WatchlistEntity::class, AlertRuleEntity::class, AlertEventEntity::class, SavedScreenEntity::class,
+        MarketBarEntity::class, WatchlistEntity::class, AlertRuleEntity::class, AlertEventEntity::class, SavedScreenEntity::class, NumbersPlanEntity::class,
+        KuriEntity::class, KuriNumberEntity::class, KuriPaymentEntity::class,
     ],
-    version = 19,
+    version = 20,
     autoMigrations = [
         // v2: account kind; decision, plan and payment-method tags on transactions. All nullable.
         AutoMigration(from = 1, to = 2),
@@ -161,6 +170,8 @@ class MergeCapitalGainsV18 : AutoMigrationSpec {
         AutoMigration(from = 17, to = 18, spec = MergeCapitalGainsV18::class),
         // v19: deposits carry on from the value a statement confirmed; statement checks are kept; a close can be a clean start.
         AutoMigration(from = 18, to = 19),
+        // v20: the plan for the four numbers, kuris, and what money moved into an account counts as.
+        AutoMigration(from = 19, to = 20),
     ],
 )
 @TypeConverters(LedgerConverters::class)
@@ -169,6 +180,7 @@ abstract class MoneyMattersDatabase : RoomDatabase() {
     abstract fun investDao(): InvestDao
     abstract fun recurringDao(): RecurringDao
     abstract fun budgetDao(): BudgetDao
+    abstract fun kuriDao(): KuriDao
     abstract fun loanDao(): LoanDao
     abstract fun marketDao(): MarketDao
 }

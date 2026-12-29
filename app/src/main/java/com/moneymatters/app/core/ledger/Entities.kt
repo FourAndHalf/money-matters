@@ -13,7 +13,7 @@ enum class AccountType { Asset, Liability, Equity, Income, Expense }
  * What kind of real-world account an Asset or Liability is, for grouping and display. The
  * ledger's debit/credit rules come from [AccountType] alone; this never changes them.
  */
-enum class AccountKind { Bank, Cash, CreditCard, Loan, FixedDeposit, Investment }
+enum class AccountKind { Bank, Cash, CreditCard, Loan, FixedDeposit, Investment, Broker, Kuri }
 
 @Entity(tableName = "accounts")
 data class AccountEntity(
@@ -32,7 +32,12 @@ data class AccountEntity(
     val liquidityTier: LiquidityTier? = null,
     /** The goal this account's balance counts towards, if any. */
     val goal: AccountGoal? = null,
+    /** What moving money here means for the four numbers. Null means "work it out from the account's kind" (see [effectiveCountsAs]). */
+    val countsAs: CountsAs? = null,
 )
+
+/** Money moved into an account is set aside as savings or investments, or is still everyday money (docs/plan.html → P12). */
+enum class CountsAs { Everyday, Savings, Investments }
 
 /** How quickly an asset turns into cash, which is how the runway ladder steps through them (plan.html → Leeway & runway). */
 enum class LiquidityTier { Cash, Deposits, Markets, Locked }

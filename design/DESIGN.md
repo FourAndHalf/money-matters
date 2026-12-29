@@ -387,10 +387,13 @@ Generous, consistent rounding:
 - **Bar charts:** dense, thin vertical bars (2–3px wide, 2px gaps) in `barIdle`. The current or selected period is the ink `anchor`. A dark callout pill floats above the highlighted bar. No gridlines; just a muted axis row of month labels with the active one in ink.
 - **Dot-matrix columns** (as in "Card usage"): stacked 3px dots for usage or progress-to-limit visuals. Filled dots are ink, empty ones `dotEmpty`. Used for budget usage and the impact prompt's leeway-before/after.
 - **Category distribution:** one horizontal stacked bar using tone steps (hatched light gray → mid gray → ink), with category labels and amounts above. A pinned callout pill marks the largest share.
+- **Blocks** (`BlockStack`): money put away. Ten ink blocks make the plan; anything past it stacks above a dashed line in champagne. An amount being tried shows as dashed outlines. They drop in once, a change pours in, and reaching the plan is felt and gets one pass of light. No praise in words: the text names the next amount.
+- **Skyline** (`Skyline`): months side by side, ink up to that month's own plan and champagne above it; grey with a tick where it fell short.
+- **Week grid** (`WeekGrid`): one square per week, 13 to a row. Paid is ink, due is outlined in negative, ahead is `surfaceHigh`.
 - **Gauge:** a 270° arc, 10px stroke, track `outline`, fill ink, with the value centered and a muted caption. Used for **budget used**, **leeway used** and **card utilisation**.
 - **Sparklines:** 1.25px ink stroke, no fill, no axes.
 - **Line charts** (net worth, goal projection): 1.5px ink line with an optional 8% ink area fill fading to transparent. Projections are dashed. The "markets fall 30%" scenario is a dashed muted line.
-- **Semantic color in charts** is limited to deltas, the over-budget part of a bar (negative), and the goal-reached marker (champagne).
+- **Semantic color in charts** is limited to deltas, the over-plan part of a bar (negative), and the goal-reached marker (champagne).
 
 ### Navigation
 - **Phone:** a floating bottom bar on the module surface with a 1px `outline` hairline (faint shadow in light theme only). Five items: Home · Transactions · Accounts · Invest · More. The active item is ink, at 600, on a soft `surfaceHigh` track pill; inactive items are muted at 500. Choosing a view is structure, so the bar stays quiet. The Quick Add button is a 56px ink circle with an `onAnchor` `+`, floating bottom-right just above the bar. Where it adds something other than a transaction it widens into a pill that says what ("Account", "Investment").

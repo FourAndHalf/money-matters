@@ -46,7 +46,7 @@ internal fun AccountKind.finish() = when (this) {
     AccountKind.Cash -> CardFinish.Champagne
     AccountKind.CreditCard -> CardFinish.Pearl
     AccountKind.Loan -> CardFinish.Smoke
-    AccountKind.FixedDeposit, AccountKind.Investment -> CardFinish.Silver
+    AccountKind.FixedDeposit, AccountKind.Investment, AccountKind.Broker, AccountKind.Kuri -> CardFinish.Silver
 }
 
 /** Bank and card faces carry a chip; the rest a small glyph for what they hold. */
@@ -55,7 +55,8 @@ internal fun AccountKind.glyph(): String? = when (this) {
     AccountKind.Cash -> "₹"
     AccountKind.Loan -> "%"
     AccountKind.FixedDeposit -> "◈"
-    AccountKind.Investment -> "↗"
+    AccountKind.Investment, AccountKind.Broker -> "↗"
+    AccountKind.Kuri -> "↻"
 }
 
 /** The accounts you pay with get a card, stacked in this order. Deposits, investments and loans are rows in their group. */

@@ -6,10 +6,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.moneymatters.app.core.budget.FourNumber
 import com.moneymatters.app.core.close.MonthEndReport
 import com.moneymatters.app.core.close.formatBps
 import com.moneymatters.app.core.money.Paise
 import com.moneymatters.app.core.money.formatInr
+import com.moneymatters.app.feature.budgets.label
 import com.moneymatters.app.ui.components.KeyValueRow
 import com.moneymatters.app.ui.components.Module
 import com.moneymatters.app.ui.components.ModuleHeader
@@ -51,10 +53,15 @@ fun MonthEndReportModule(r: MonthEndReport, modifier: Modifier = Modifier) {
         KeyValueRow("Planned", r.planned.inr())
         KeyValueRow("Unplanned", r.unplanned.inr(), divider = false)
 
-        if (r.budgets.isNotEmpty()) {
-            Section("Budgets")
-            r.budgets.forEachIndexed { i, b ->
-                KeyValueRow(b.category, "${b.spent.formatInr()} of ${b.budget.formatInr()}" + if (b.isOver) " · over" else "", valueColor = if (b.isOver) c.negative else c.ink, divider = i < r.budgets.lastIndex)
+        r.numbers?.let { m ->
+            Section("Your four numbers")
+            FourNumber.entries.forEachIndexed { i, n ->
+                val share = m.share(n)
+                val isOver = !n.isSetAside && m.base.value > 0 && m.left(n).value < 0
+                KeyValueRow(
+                    n.label(), m.amount(n).formatInr() + if (share != null) " · $share% of ${m.plan.percent(n)}%" else "",
+                    valueColor = if (isOver) c.negative else if (n.isSetAside && m.metPlan(n)) c.positive else c.ink, divider = i < FourNumber.entries.lastIndex,
+                )
             }
         }
 

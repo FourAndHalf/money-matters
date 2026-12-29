@@ -2,7 +2,8 @@ package com.moneymatters.app.feature.close
 
 import androidx.compose.runtime.Immutable
 import com.moneymatters.app.core.close.BalanceLine
-import com.moneymatters.app.core.budget.BudgetEntity
+import com.moneymatters.app.core.budget.NumbersPlanEntity
+import com.moneymatters.app.core.budget.fourNumbers
 import com.moneymatters.app.core.close.CheckItem
 import com.moneymatters.app.core.close.ChecklistExtras
 import com.moneymatters.app.core.close.MonthEndReport
@@ -51,7 +52,8 @@ fun buildClose(
     monthStartDay: Int,
     confirmed: Set<String>,
     extras: ChecklistExtras = ChecklistExtras(),
-    budgets: List<BudgetEntity> = emptyList(),
+    plans: List<NumbersPlanEntity> = emptyList(),
+    essentials: Set<String> = emptySet(),
 ): CloseState {
     val latest = latestEndedPeriod(today, monthStartDay)
     val next = nextPeriodToClose(ledger, today, monthStartDay)
@@ -65,5 +67,7 @@ fun buildClose(
     if (alreadyClosed) return CloseState(null, history = history, nextLabel = "${latest.label} is closed; the next month can be closed after ${latest.end.plusMonths(1).format(DayMonthYear)}")
     val checklist = buildChecklist(ledger, invest, next, today, confirmed, extras)
     val balances = balanceLines(ledger, next).map { BalanceRow(it, it.accountId in confirmed || checkedBy(ledger, it.accountId, next)) }
-    return CloseState(next, checklist.items, balances, checklist.canClose, history, report = monthEndReport(ledger, next, monthStartDay, budgets), backlog = openMonths(ledger, today, monthStartDay).size)
+    // Measured as of the day after, when the month is over and its pay is what it is.
+    val numbers = fourNumbers(ledger, essentials, plans, next.end.plusDays(1), monthStartDay).finished.lastOrNull()
+    return CloseState(next, checklist.items, balances, checklist.canClose, history, report = monthEndReport(ledger, next, monthStartDay, numbers), backlog = openMonths(ledger, today, monthStartDay).size)
 }

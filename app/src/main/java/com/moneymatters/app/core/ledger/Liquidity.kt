@@ -10,7 +10,7 @@ fun effectiveTier(account: AccountEntity): LiquidityTier? {
     if (account.type != AccountType.Asset) return null
     account.liquidityTier?.let { return it }
     return when (account.kind) {
-        AccountKind.Bank, AccountKind.Cash -> LiquidityTier.Cash
+        AccountKind.Bank, AccountKind.Cash, AccountKind.Broker -> LiquidityTier.Cash
         AccountKind.FixedDeposit -> LiquidityTier.Deposits
         AccountKind.Investment -> LiquidityTier.Markets
         else -> LiquidityTier.Locked

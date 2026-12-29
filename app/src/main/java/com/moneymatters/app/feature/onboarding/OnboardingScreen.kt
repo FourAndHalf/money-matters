@@ -283,7 +283,8 @@ private fun AccountDraftCard(draft: NewAccountDraft, onUpdate: (NewAccountDraft)
     InnerPanel {
         FormField("Account name", draft.name, { onUpdate(draft.copy(name = it)) }, placeholder = "e.g. HDFC Bank", testTag = "account-name-field")
         Spacer(Modifier.height(MoneyTheme.spacing.sm))
-        SegmentedControl(AccountKind.entries, draft.kind, { onUpdate(draft.copy(kind = it)) }, { it.shortLabel() })
+        // Brokers and kuris have more to say than a name and a balance; they are added once the app is set up.
+        SegmentedControl(AccountKind.entries - AccountKind.Broker - AccountKind.Kuri, draft.kind, { onUpdate(draft.copy(kind = it)) }, { it.shortLabel() })
         Spacer(Modifier.height(MoneyTheme.spacing.sm))
         FormField(
             if (owed) "Amount owed today (₹)" else "Opening balance (₹)", draft.openingBalance, { onUpdate(draft.copy(openingBalance = it)) },

@@ -51,7 +51,8 @@ import com.moneymatters.app.feature.accounts.AccountsScreen
 import com.moneymatters.app.feature.accounts.AddAccountScreen
 import com.moneymatters.app.feature.accounts.EditCardScreen
 import com.moneymatters.app.feature.books.BooksState
-import com.moneymatters.app.feature.budgets.BudgetsViewModel
+import com.moneymatters.app.core.budget.FourNumber
+import com.moneymatters.app.feature.budgets.NumbersViewModel
 import com.moneymatters.app.feature.close.CleanStartScreen
 import com.moneymatters.app.feature.close.CleanStartViewModel
 import com.moneymatters.app.feature.close.CloseScreen
@@ -78,6 +79,7 @@ import com.moneymatters.app.feature.invest.PricesScreen
 import com.moneymatters.app.feature.invest.SipDetailScreen
 import com.moneymatters.app.feature.invest.SipFormScreen
 import com.moneymatters.app.feature.invest.TradeScreen
+import com.moneymatters.app.feature.kuri.KuriViewModel
 import com.moneymatters.app.feature.loans.LoansViewModel
 import com.moneymatters.app.feature.market.MarketScreen
 import com.moneymatters.app.feature.market.MarketViewModel
@@ -161,7 +163,7 @@ private const val RECEDE_ALPHA = 0.45f
 /** App shell: canvas, current tab, Quick Add and the floating bottom bar. */
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
-fun MoneyMattersApp(books: BooksState, quickAdd: QuickAddViewModel, quickAddPrefs: QuickAddPrefs, settings: SettingsViewModel, invest: InvestViewModel, closeModel: CloseViewModel, launchTarget: LaunchTarget? = null, onLaunchHandled: () -> Unit = {}, recurring: RecurringViewModel? = null, budgets: BudgetsViewModel? = null, reconcile: ReconcileViewModel? = null, reports: ReportsViewModel? = null, loans: LoansViewModel? = null, market: MarketViewModel? = null, cleanStart: CleanStartViewModel? = null) {
+fun MoneyMattersApp(books: BooksState, quickAdd: QuickAddViewModel, quickAddPrefs: QuickAddPrefs, settings: SettingsViewModel, invest: InvestViewModel, closeModel: CloseViewModel, launchTarget: LaunchTarget? = null, onLaunchHandled: () -> Unit = {}, recurring: RecurringViewModel? = null, numbers: NumbersViewModel? = null, reconcile: ReconcileViewModel? = null, reports: ReportsViewModel? = null, loans: LoansViewModel? = null, kuri: KuriViewModel? = null, market: MarketViewModel? = null, cleanStart: CleanStartViewModel? = null) {
     val accounts = books.accounts
     val ledgers = books.ledgers
     val transactions = books.transactions
@@ -187,6 +189,8 @@ fun MoneyMattersApp(books: BooksState, quickAdd: QuickAddViewModel, quickAddPref
     fun check(accountId: String, on: LocalDate? = null) {
         if (reconcile != null) { reconcile.open(accountId, on); reconcileId = accountId }
     }
+    // Which categories are essential, the month's first day and the pay all live in the profile, which can't be watched.
+    LaunchedEffect(settings.profileForm) { numbers?.refresh() }
     var showAddAccount by rememberSaveable { mutableStateOf(false) }
     var investOverlay by rememberSaveable { mutableStateOf<InvestOverlay?>(null) }
     val investState = invest.state.collectAsState().value
@@ -598,7 +602,17 @@ fun MoneyMattersApp(books: BooksState, quickAdd: QuickAddViewModel, quickAddPref
                     }
                     is AppRoute.More -> {
                         BackHandler(enabled = isActive) { moreSection = null }
-                        MoreSectionScreen(activeRoute.section, settings, onBack = { moreSection = null }, recurring = recurring, budgets = budgets, reports = reports, loans = loans)
+                        MoreSectionScreen(activeRoute.section, settings, onBack = { moreSection = null }, recurring = recurring, numbers = numbers, reports = reports, loans = loans, kuri = kuri,
+                            onMoveMoney = { number, amount, accountId ->
+                                if (number == FourNumber.Savings) {
+                                    quickAdd.startTransfer(amount, accountId)
+                                    showQuickAdd = true
+                                } else {
+                                    invest.startTrade(TradeSide.Buy)
+                                    invest.startDeposit()
+                                    investOverlay = InvestOverlay.Add
+                                }
+                            })
                     }
                     AppRoute.Tabs -> {
                         // Back goes Home before it leaves the app, whichever tab you wandered to.
@@ -640,12 +654,15 @@ fun MoneyMattersApp(books: BooksState, quickAdd: QuickAddViewModel, quickAddPref
                                     onOpenTransactions = { tab = TXNS_TAB },
                                     onOpenTransaction = { id -> openTransactionId = id },
                                     onOpenSettings = { showSettings = true },
-                                    attention = attention(transactions, loans, investState, budgets, recurring, closeModel),
+                                    attention = attention(transactions, loans, kuri, investState, numbers, recurring, closeModel),
+                                    numbers = numbers?.state?.collectAsState()?.value,
+                                    onOpenNumbers = { moreSection = MoreSection.Numbers },
                                     onAttention = { target ->
                                         when (target) {
+                                            is NeedsYouTarget.Kuri -> { kuri?.open(target.accountId); moreSection = MoreSection.Kuri }
                                             is NeedsYouTarget.Loan -> { loans?.open(target.accountId); moreSection = MoreSection.Loans }
                                             is NeedsYouTarget.Sip -> openSipId = target.planId
-                                            NeedsYouTarget.Budgets -> moreSection = MoreSection.Budgets
+                                            NeedsYouTarget.Numbers -> moreSection = MoreSection.Numbers
                                             NeedsYouTarget.Uncategorized -> { txnRequest = TxnRequest(uncategorized = true); tab = TXNS_TAB }
                                             NeedsYouTarget.Drafts -> { txnRequest = TxnRequest(status = TxnStatus.Draft); tab = TXNS_TAB }
                                             NeedsYouTarget.Prices -> showPrices = true
@@ -697,9 +714,10 @@ fun MoneyMattersApp(books: BooksState, quickAdd: QuickAddViewModel, quickAddPref
                                     onOpenSettings = { showSettings = true },
                                     contentPadding = PaddingValues(bottom = 132.dp),
                                     available = buildSet {
-                                        if (budgets != null) add(MoreSection.Budgets)
+                                        if (numbers != null) add(MoreSection.Numbers)
                                         if (recurring != null) add(MoreSection.Recurring)
                                         if (loans != null) add(MoreSection.Loans)
+                                        if (kuri != null) add(MoreSection.Kuri)
                                         if (reports != null) add(MoreSection.Reports)
                                     },
                                 )
@@ -766,14 +784,15 @@ fun MoneyMattersApp(books: BooksState, quickAdd: QuickAddViewModel, quickAddPref
 /** Gathers what is waiting across the app for Home. Collected only while Home shows, so nothing is worked out for no one. */
 @Composable
 private fun attention(
-    transactions: TransactionsState, loans: LoansViewModel?, invest: InvestState?, budgets: BudgetsViewModel?, recurring: RecurringViewModel?, close: CloseViewModel,
+    transactions: TransactionsState, loans: LoansViewModel?, kuri: KuriViewModel?, invest: InvestState?, numbers: NumbersViewModel?, recurring: RecurringViewModel?, close: CloseViewModel,
 ): List<NeedsYouItem> {
     val loansState = loans?.state?.collectAsState()?.value
-    val budgetsState = budgets?.state?.collectAsState()?.value
+    val kuriState = kuri?.state?.collectAsState()?.value
+    val numbersState = numbers?.state?.collectAsState()?.value
     val rules = recurring?.rows?.collectAsState()?.value.orEmpty()
     val period = close.state.collectAsState().value?.period
-    return remember(transactions, loansState, invest, budgetsState, rules, period) {
-        needsYouItems(LocalDate.now(), transactions, loansState, invest, budgetsState, rules, period)
+    return remember(transactions, loansState, kuriState, invest, numbersState, rules, period) {
+        needsYouItems(LocalDate.now(), transactions, loansState, invest, numbersState, rules, period, kuriState)
     }
 }
 
