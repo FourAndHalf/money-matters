@@ -9,6 +9,7 @@ import com.moneymatters.app.core.ledger.IllegalLifecycleTransitionException
 import com.moneymatters.app.core.ledger.LedgerRepository
 import com.moneymatters.app.core.ledger.MoneyMattersDatabase
 import com.moneymatters.app.core.ledger.PostingLine
+import com.moneymatters.app.core.ledger.TransactionStatus
 import com.moneymatters.app.core.money.Paise
 import com.moneymatters.app.core.money.UnitPrice
 import com.moneymatters.app.core.money.Units
@@ -185,8 +186,9 @@ class InvestEditDeleteTest {
         assertEquals("SBI FD 1", db.ledgerDao().getAccount(acct)!!.name)
 
         invest.accrueInterest(acct, today)
+        // Once interest is booked the start date is fixed (a wrong principal goes in as a correction; see below).
         assertThrows(IllegalLifecycleTransitionException::class.java) {
-            runBlocking { invest.updateDeposit(acct, "SBI FD 1", 2_00_000.rupees, 725, Compounding.Monthly, today.minusMonths(3), today.plusMonths(12), true, 100) }
+            runBlocking { invest.updateDeposit(acct, "SBI FD 1", 1_50_000.rupees, 725, Compounding.Monthly, today.minusMonths(4), today.plusMonths(12), true, 100) }
         }
         // Rate and maturity still change after interest is booked.
         invest.updateDeposit(acct, "SBI FD 1", 1_50_000.rupees, 700, Compounding.Monthly, today.minusMonths(3), today.plusMonths(14), true, 100)
@@ -196,6 +198,83 @@ class InvestEditDeleteTest {
         assertNull(db.ledgerDao().getAccount(acct))
         assertEquals(10_00_000.rupees, balance())
         assertEquals(listOf("Opening balance"), ledger.snapshot().first().transactions.map { it.payee })
+    }
+
+    @Test fun `a wrong principal is corrected after its interest is reconciled, without touching the reconciled entries`() = runBlocking {
+        val start = LocalDate.of(2026, 7, 1)
+        val monthEnd = LocalDate.of(2026, 9, 30)
+        // Typed 1,50,000 instead of 1,00,000, then booked and reconciled the interest to the end of September.
+        val acct = invest.openDeposit("SBI FD", 1_50_000.rupees, 700, Compounding.Quarterly, start, start.plusYears(1), bank)
+        invest.accrueInterest(acct, monthEnd)
+        val before = ledger.snapshot().first().transactions.filter { acct in ledger.accountIdsIn(it.id) }
+        before.forEach { ledger.reconcile(it.id) }
+        val reconciled = ledger.snapshot().first().transactions.filter { it.id in before.map { b -> b.id } }
+
+        invest.updateDeposit(acct, "SBI FD", 1_00_000.rupees, 700, Compounding.Quarterly, start, start.plusYears(1), false, 0, correctionDate = today)
+
+        val d = db.investDao().getFixedDeposit(acct)!!
+        assertEquals(1_00_000_00L, d.principalPaise)
+        // The deposit now holds the right principal plus the interest that principal earned to the end of September.
+        assertEquals(1_00_000.rupees + d.interestTo(monthEnd), ledger.accountBalance(acct))
+        assertEquals(10_00_000.rupees - 1_00_000.rupees, balance())
+        val interest = db.ledgerDao().findAccountByName("Income:Interest")!!.id
+        assertEquals(-d.interestTo(monthEnd), ledger.accountBalance(interest))
+        // The reconciled entries are exactly as they were; the fix is two new entries dated the day of the correction.
+        val after = ledger.snapshot().first().transactions
+        assertEquals(reconciled, after.filter { it.id in before.map { b -> b.id } })
+        val added = after.filter { acct in ledger.accountIdsIn(it.id) && it.id !in before.map { b -> b.id } }
+        assertEquals(listOf("Interest on FD", "Principal correction: SBI FD"), added.map { it.payee }.sorted())
+        assertTrue(added.all { it.date == today.toString() && it.status == TransactionStatus.Posted })
+
+        // Later interest carries on from the corrected principal, with nothing counted twice.
+        invest.accrueInterest(acct, today)
+        assertEquals(1_00_000.rupees + db.investDao().getFixedDeposit(acct)!!.interestTo(today), ledger.accountBalance(acct))
+    }
+
+    @Test fun `a principal that was too low is corrected upward, and a confirmed statement value still stands`() = runBlocking {
+        val start = LocalDate.of(2026, 4, 1)
+        val confirmed = LocalDate.of(2026, 9, 30)
+        val acct = invest.openDeposit("HDFC FD", 90_000.rupees, 700, Compounding.Quarterly, start, start.plusYears(2), bank)
+        invest.confirmDeposit(acct, confirmed, 1_03_500.rupees)
+
+        invest.correctDepositPrincipal(acct, 1_00_000.rupees, today)
+
+        val d = db.investDao().getFixedDeposit(acct)!!
+        assertEquals(1_00_000_00L, d.principalPaise)
+        // The statement said 1,03,500, so the deposit is still worth that; only the split between principal and interest moved.
+        assertEquals(1_03_500.rupees, ledger.accountBalance(acct))
+        assertEquals(10_00_000.rupees - 1_00_000.rupees, balance())
+        val interest = db.ledgerDao().findAccountByName("Income:Interest")!!.id
+        assertEquals(-3_500.rupees, ledger.accountBalance(interest))
+        assertThrows(IllegalArgumentException::class.java) { runBlocking { invest.correctDepositPrincipal(acct, 1_05_000.rupees, today) } }
+    }
+
+    @Test fun `a reconciled opening with no interest yet is corrected with one entry and no interest`() = runBlocking {
+        val start = LocalDate.of(2026, 10, 1)
+        val acct = invest.openDeposit("ICICI FD", 50_000.rupees, 650, Compounding.Quarterly, start, start.plusYears(1), bank)
+        ledger.reconcile(db.investDao().getFixedDeposit(acct)!!.openTransactionId!!)
+
+        invest.updateDeposit(acct, "ICICI FD", 55_000.rupees, 650, Compounding.Quarterly, start, start.plusYears(1), false, 0, correctionDate = today)
+
+        assertEquals(55_000.rupees, ledger.accountBalance(acct))
+        assertEquals(10_00_000.rupees - 55_000.rupees, balance())
+        assertNull(db.ledgerDao().findAccountByName("Income:Interest"))
+        assertEquals(2, ledger.transactionIdsFor(acct).size)
+    }
+
+    @Test fun `reconciled deposit interest can be reversed once, and the reversal is its own entry`() = runBlocking {
+        val start = LocalDate.of(2026, 7, 1)
+        val acct = invest.openDeposit("SBI FD", 1_00_000.rupees, 700, Compounding.Quarterly, start, start.plusYears(1), bank)
+        invest.accrueInterest(acct, LocalDate.of(2026, 9, 30))
+        val interestEntry = ledger.snapshot().first().transactions.single { it.payee == "Interest on FD" }
+        ledger.reconcile(interestEntry.id)
+
+        val reversal = ledger.reverse(interestEntry.id, "Wrong principal")
+
+        assertNotNull(ledger.transaction(reversal))
+        assertEquals(TransactionStatus.Reconciled, ledger.transaction(interestEntry.id)!!.status)
+        assertEquals(1_00_000.rupees, ledger.accountBalance(acct))
+        assertThrows(IllegalLifecycleTransitionException::class.java) { runBlocking { ledger.reverse(interestEntry.id, "Again") } }
     }
 
     @Test fun `a SIP's amount and day can change and it can be deleted without touching its orders`() = runBlocking {

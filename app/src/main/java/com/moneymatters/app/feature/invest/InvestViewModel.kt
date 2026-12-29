@@ -275,7 +275,7 @@ class InvestViewModel(
             try {
                 val editing = form.editingAccountId
                 if (editing != null) {
-                    invest.updateDeposit(editing, form.name, principal, rateBps, form.compounding, form.start, form.maturity, form.autoRenew, penaltyBps)
+                    invest.updateDeposit(editing, form.name, principal, rateBps, form.compounding, form.start, form.maturity, form.autoRenew, penaltyBps, correctionDate = today())
                 } else {
                     val from = if (form.existing) ledger.createAccountIfAbsent(OPENING_EQUITY, AccountType.Equity) else form.accountId!!
                     invest.openDeposit(form.name, principal, rateBps, form.compounding, form.start, form.maturity, from, form.autoRenew, penaltyBps)

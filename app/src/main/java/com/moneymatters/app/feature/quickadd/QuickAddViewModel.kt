@@ -70,6 +70,33 @@ class QuickAddViewModel(
         }
     }
 
+    /** Why the last reversal was refused, shown on the entry's detail page. */
+    var reverseError by mutableStateOf<String?>(null)
+        private set
+
+    /** Posts the equal and opposite entry for a Reconciled transaction through [LedgerRepository.reverse]. */
+    fun reverse(transactionId: String, onReversed: () -> Unit) {
+        if (isSaving) return
+        viewModelScope.launch {
+            isSaving = true
+            reverseError = null
+            try {
+                repo.reverse(transactionId, "Reversed from its detail page")
+                onReversed()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                reverseError = e.message ?: "Couldn't reverse this entry."
+            } finally {
+                isSaving = false
+            }
+        }
+    }
+
+    fun clearReverseError() {
+        reverseError = null
+    }
+
     fun startEdit(transactionId: String) {
         editError = null
         viewModelScope.launch { editForm = editFormFor(repo.snapshot().first(), transactionId) }

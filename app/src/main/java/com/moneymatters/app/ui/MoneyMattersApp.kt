@@ -221,7 +221,7 @@ fun MoneyMattersApp(books: BooksState, quickAdd: QuickAddViewModel, quickAddPref
         val openDeposit = openDepositId?.let { investState?.depositDetails?.get(it) }
         val openSip = openSipId?.let { investState?.sipDetails?.get(it) }
         LaunchedEffect(openHoldingId, openDepositId, openSipId) { invest.clearManageError() }
-        LaunchedEffect(openTransactionId) { quickAdd.clearDeleteError() }
+        LaunchedEffect(openTransactionId) { quickAdd.clearDeleteError(); quickAdd.clearReverseError() }
 
         val route: AppRoute = when {
             settings.cardEdit != null -> AppRoute.EditCard
@@ -554,6 +554,7 @@ fun MoneyMattersApp(books: BooksState, quickAdd: QuickAddViewModel, quickAddPref
                                 txn,
                                 onBack = { openTransactionId = null },
                                 onEdit = { quickAdd.startEdit(txn.id) },
+                                onReverse = { quickAdd.reverse(txn.id) { openTransactionId = null; toast.show("Reversal posted") } },
                                 onMakeRecurring = recurring?.let { r ->
                                     { r.startFromTransaction(txn.id) { ok -> if (ok) { openTransactionId = null; moreSection = MoreSection.Recurring } } }
                                 },
@@ -562,7 +563,7 @@ fun MoneyMattersApp(books: BooksState, quickAdd: QuickAddViewModel, quickAddPref
                                 } else {
                                     null
                                 },
-                                error = quickAdd.deleteError,
+                                error = quickAdd.deleteError ?: quickAdd.reverseError,
                             )
                         }
                     }

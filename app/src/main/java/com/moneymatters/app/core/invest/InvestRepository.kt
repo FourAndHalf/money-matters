@@ -8,10 +8,12 @@ import com.moneymatters.app.core.ledger.IllegalLifecycleTransitionException
 import com.moneymatters.app.core.ledger.LedgerRepository
 import com.moneymatters.app.core.ledger.MoneyMattersDatabase
 import com.moneymatters.app.core.ledger.PostingLine
+import com.moneymatters.app.core.ledger.TransactionStatus
 import com.moneymatters.app.core.ledger.TransactionTags
 import com.moneymatters.app.core.money.Paise
 import com.moneymatters.app.core.money.UnitPrice
 import com.moneymatters.app.core.money.Units
+import com.moneymatters.app.core.money.formatInr
 import com.moneymatters.app.core.money.impliedPrice
 import com.moneymatters.app.core.money.marketValue
 import java.time.LocalDate
@@ -523,8 +525,10 @@ class InvestRepository(
     }
 
     /**
-     * Changes a deposit's terms. Name, rate, compounding, maturity, renewal and penalty can always change. The principal and
-     * start date are the opening entry itself, so they can change only while no interest has been booked and it is still open.
+     * Changes a deposit's terms. Name, rate, compounding, maturity, renewal and penalty can always change. While no interest
+     * has been booked and the opening entry is still editable, a new principal or start date rewrites the opening entry.
+     * After that, the start date is fixed, and a new principal goes in as a correction (see [correctDepositPrincipal])
+     * dated [correctionDate], so reconciled entries stay as they were.
      */
     suspend fun updateDeposit(
         accountId: String,
@@ -536,25 +540,79 @@ class InvestRepository(
         maturity: LocalDate,
         autoRenew: Boolean,
         penaltyBps: Int,
+        correctionDate: LocalDate = LocalDate.now(),
     ) = ledger.inTransaction {
         val deposit = requireOpenDeposit(accountId)
         require(principal.value > 0) { "The principal must be positive" }
         require(rateBps > 0) { "The rate must be positive" }
         require(maturity.isAfter(start)) { "A deposit must mature after it starts" }
-        val moneyChanged = principal.value != deposit.principalPaise || start.toString() != deposit.startDate
-        if (moneyChanged) {
+        val principalChanged = principal.value != deposit.principalPaise
+        val startChanged = start.toString() != deposit.startDate
+        if (principalChanged || startChanged) {
             val openId = deposit.openTransactionId ?: throw IllegalLifecycleTransitionException("This deposit's opening entry isn't recorded, so its principal and start date can't change")
-            if (deposit.confirmedOn != null || ledger.accountBalance(accountId).value != deposit.principalPaise) {
-                throw IllegalLifecycleTransitionException("Interest has been booked on this deposit, so its principal and start date can't change")
+            val interestBooked = deposit.confirmedOn != null || ledger.accountBalance(accountId).value != deposit.principalPaise
+            val openingEditable = ledger.transaction(openId)?.status.let { it == TransactionStatus.Draft || it == TransactionStatus.Posted }
+            if (!interestBooked && openingEditable) {
+                val other = ledger.accountIdsIn(openId).first { it != accountId }
+                val payee = ledger.transaction(openId)?.payee ?: "Open ${name.trim()}"
+                ledger.edit(openId, start, payee, listOf(PostingLine(accountId, debit = principal), PostingLine(other, credit = principal)))
+            } else {
+                if (startChanged) {
+                    throw IllegalLifecycleTransitionException(
+                        if (interestBooked) "Interest has been booked on this deposit, so its start date can't change" else "This deposit's opening entry is reconciled, so its start date can't change",
+                    )
+                }
+                correctPrincipal(deposit, principal, correctionDate)
             }
-            val other = ledger.accountIdsIn(openId).first { it != accountId }
-            val payee = ledger.transaction(openId)?.payee ?: "Open ${name.trim()}"
-            ledger.edit(openId, start, payee, listOf(PostingLine(accountId, debit = principal), PostingLine(other, credit = principal)))
         }
+        // Re-read: a correction has already written the new principal.
+        val current = requireOpenDeposit(accountId)
         ledger.renameAccount(accountId, name)
         dao.updateFixedDeposit(
-            deposit.copy(principalPaise = principal.value, rateBps = rateBps, compounding = compounding, startDate = start.toString(), maturityDate = maturity.toString(), autoRenew = autoRenew, penaltyBps = penaltyBps),
+            current.copy(principalPaise = principal.value, rateBps = rateBps, compounding = compounding, startDate = start.toString(), maturityDate = maturity.toString(), autoRenew = autoRenew, penaltyBps = penaltyBps),
         )
+    }
+
+    /**
+     * Fixes a principal that was entered wrong after interest was booked or the opening entry was reconciled. Nothing already
+     * in the books is edited: on [date] (never before the deposit started) one entry moves the difference between the deposit
+     * and the account it was paid from, and, if interest had been booked, a second one books the interest the new principal
+     * earns to the last day interest was booked, less what is already there. Returns the principal correction's id.
+     */
+    suspend fun correctDepositPrincipal(accountId: String, principal: Paise, date: LocalDate): String = ledger.inTransaction {
+        require(principal.value > 0) { "The principal must be positive" }
+        correctPrincipal(requireOpenDeposit(accountId), principal, date)
+    }
+
+    private suspend fun correctPrincipal(deposit: FixedDepositEntity, principal: Paise, date: LocalDate): String {
+        val accountId = deposit.accountId
+        val old = Paise(deposit.principalPaise)
+        require(principal != old) { "That is already the principal" }
+        val openId = deposit.openTransactionId ?: throw IllegalLifecycleTransitionException("This deposit's opening entry isn't recorded, so its principal can't be corrected")
+        deposit.confirmedValuePaise?.let { require(principal.value <= it) { "That is more than the value its statement confirmed" } }
+        val start = LocalDate.parse(deposit.startDate)
+        // The last day anything is booked on the deposit: its opening day if no interest is booked yet.
+        val lastBooked = ledger.lastBookedAfter(accountId, start.minusDays(1)) ?: start
+        val day = listOf(date, start, lastBooked).max()
+        val from = ledger.accountIdsIn(openId).first { it != accountId }
+        val name = ledger.accountName(accountId)
+        val delta = principal - old
+        val postings = if (delta.value > 0) {
+            listOf(PostingLine(accountId, debit = delta), PostingLine(from, credit = delta))
+        } else {
+            listOf(PostingLine(accountId, credit = -delta), PostingLine(from, debit = -delta))
+        }
+        val id = ledger.postTransaction(
+            day, "Principal correction: $name", postings,
+            memo = "Principal corrected from ${old.formatInr(showPaise = true)} to ${principal.formatInr(showPaise = true)}",
+        )
+        val corrected = deposit.copy(principalPaise = principal.value)
+        dao.updateFixedDeposit(corrected)
+        if (lastBooked.isAfter(start) || deposit.confirmedOn != null) {
+            // Interest was booked to lastBooked on the old principal; bring it to what the new one earns to that day.
+            postInterestAdjustment(corrected, principal + corrected.interestTo(lastBooked) - ledger.balanceOn(accountId, day), day)
+        }
+        return id
     }
 
     /**

@@ -97,6 +97,9 @@ interface LedgerDao {
 
     @Insert suspend fun insertAuditLog(entry: AuditLogEntity)
 
+    @Query("SELECT COUNT(*) FROM audit_log WHERE transactionId = :transactionId AND action = 'Reversed'")
+    suspend fun reversedCount(transactionId: String): Int
+
     @Query("SELECT * FROM audit_log WHERE transactionId = :transactionId ORDER BY whenMillis")
     fun auditLogForTransaction(transactionId: String): Flow<List<AuditLogEntity>>
 
