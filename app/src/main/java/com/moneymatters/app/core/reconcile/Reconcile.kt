@@ -212,7 +212,7 @@ class ReconcileRepository(private val ledger: LedgerRepository, private val inve
     /** What an investment's statement vouches for by itself. An entry that moved money through a bank, card or cash waits for that account's own statement. */
     private suspend fun reconcileOwnEntries(accountId: String, date: LocalDate) {
         val snapshot = ledger.read()
-        val paying = snapshot.accounts.filter { it.kind in listOf(AccountKind.Bank, AccountKind.Cash, AccountKind.CreditCard) }.map { it.id }.toSet()
+        val paying = snapshot.accounts.filter { it.kind in listOf(AccountKind.Bank, AccountKind.Cash, AccountKind.CreditCard, AccountKind.Broker) }.map { it.id }.toSet()
         val accounts = snapshot.postings.groupBy({ it.transactionId }, { it.accountId })
         snapshot.transactions
             .filter { it.status == TransactionStatus.Posted && !LocalDate.parse(it.date).isAfter(date) }

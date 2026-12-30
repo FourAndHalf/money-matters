@@ -13,8 +13,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import com.moneymatters.app.feature.budgets.BudgetsScreen
-import com.moneymatters.app.feature.budgets.BudgetsViewModel
+import com.moneymatters.app.core.budget.FourNumber
+import com.moneymatters.app.core.money.Paise
+import com.moneymatters.app.feature.budgets.NumbersScreen
+import com.moneymatters.app.feature.budgets.NumbersViewModel
+import com.moneymatters.app.feature.kuri.KuriScreen
+import com.moneymatters.app.feature.kuri.KuriViewModel
 import com.moneymatters.app.feature.loans.LoansScreen
 import com.moneymatters.app.feature.loans.LoansViewModel
 import com.moneymatters.app.feature.recurring.RecurringScreen
@@ -29,7 +33,7 @@ import com.moneymatters.app.ui.icons.MoneyIcons
 import com.moneymatters.app.ui.theme.MoneyTheme
 
 /** A page reached from the More tab. */
-enum class MoreSection { Budgets, Recurring, Loans, Reports, Backup, AuditLog }
+enum class MoreSection { Numbers, Recurring, Loans, Kuri, Reports, Backup, AuditLog }
 
 /**
  * The More tab: what you do now and then rather than every day, grouped by why you would come: to plan ahead, to look
@@ -58,9 +62,10 @@ fun MoreScreen(
         group(
             "Plan ahead",
             listOfNotNull(
-                MoreRow("Budgets", "What you mean to spend, and how it is going", MoneyIcons.Checklist) { onOpen(MoreSection.Budgets) }.takeIf { MoreSection.Budgets in available },
+                MoreRow("Your four numbers", "Fixed costs, savings, investments and guilt-free money", MoneyIcons.Checklist) { onOpen(MoreSection.Numbers) }.takeIf { MoreSection.Numbers in available },
                 MoreRow("Recurring entries", "Salary, rent and subscriptions, booked on their dates", MoneyIcons.Refresh) { onOpen(MoreSection.Recurring) }.takeIf { MoreSection.Recurring in available },
                 MoreRow("Loans", "EMIs, interest paid and prepaying", MoneyIcons.Percent) { onOpen(MoreSection.Loans) }.takeIf { MoreSection.Loans in available },
+                MoreRow("Kuri", "Weekly payments, your numbers and fees earned", MoneyIcons.Refresh) { onOpen(MoreSection.Kuri) }.takeIf { MoreSection.Kuri in available },
             ),
         )
         group(
@@ -100,16 +105,19 @@ fun MoreSectionScreen(
     settings: SettingsViewModel,
     onBack: () -> Unit,
     recurring: RecurringViewModel? = null,
-    budgets: BudgetsViewModel? = null,
+    numbers: NumbersViewModel? = null,
+    onMoveMoney: (FourNumber, Paise, String?) -> Unit = { _, _, _ -> },
     reports: ReportsViewModel? = null,
     loans: LoansViewModel? = null,
+    kuri: KuriViewModel? = null,
 ) {
     when {
         section == MoreSection.Backup -> BackupRestoreScreen(settings, onBack)
         section == MoreSection.AuditLog -> AuditLogScreen(settings, onBack)
+        section == MoreSection.Kuri && kuri != null -> KuriScreen(kuri, onBack)
         section == MoreSection.Loans && loans != null -> LoansScreen(loans, onBack)
         section == MoreSection.Reports && reports != null -> ReportsScreen(reports, onBack)
-        section == MoreSection.Budgets && budgets != null -> BudgetsScreen(budgets, onBack)
+        section == MoreSection.Numbers && numbers != null -> NumbersScreen(numbers, onBack, onMoveCategory = settings::toggleEssential, onMoveMoney = onMoveMoney)
         section == MoreSection.Recurring && recurring != null -> RecurringScreen(recurring, onBack)
         else -> LaunchedEffect(Unit) { onBack() }
     }

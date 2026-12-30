@@ -5,8 +5,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.moneymatters.app.core.budget.BudgetEntity
-import com.moneymatters.app.core.budget.BudgetRepository
+import com.moneymatters.app.core.budget.NumbersPlanEntity
+import com.moneymatters.app.core.budget.NumbersRepository
 import com.moneymatters.app.core.close.ChecklistExtras
 import com.moneymatters.app.core.close.CloseRepository
 import com.moneymatters.app.core.loan.LoanEntity
@@ -37,7 +37,8 @@ class CloseViewModel(
     private val today: () -> LocalDate = LocalDate::now,
     private val recurring: RecurringRepository? = null,
     private val loans: LoanRepository? = null,
-    private val budgets: BudgetRepository? = null,
+    private val numbers: NumbersRepository? = null,
+    private val essentials: () -> Set<String> = { emptySet() },
 ) : ViewModel() {
 
     /** Balances the investor has confirmed against their statements this session; confirmation isn't kept, a close is done in one sitting. */
@@ -48,13 +49,13 @@ class CloseViewModel(
 
     private val extras = combine(
         recurring?.rules() ?: flowOf(emptyList()), loans?.loans() ?: flowOf(emptyList()),
-        loans?.payments() ?: flowOf(emptyList()), budgets?.budgets() ?: flowOf(emptyList()),
+        loans?.payments() ?: flowOf(emptyList()), numbers?.plans() ?: flowOf(emptyList()),
     ) { r, l, p, b -> Extras(r, l, p, b) }
 
-    private data class Extras(val rules: List<RecurringRuleEntity>, val loans: List<LoanEntity>, val payments: List<LoanPaymentEntity>, val budgets: List<BudgetEntity>)
+    private data class Extras(val rules: List<RecurringRuleEntity>, val loans: List<LoanEntity>, val payments: List<LoanPaymentEntity>, val plans: List<NumbersPlanEntity>)
 
     val state: StateFlow<CloseState?> = combine(ledger.snapshot(), invest.snapshot(), confirmed, unitsConfirmed, extras) { l, i, c, u, e ->
-        buildClose(l, i, today(), monthStartDay(), c, ChecklistExtras(e.rules, e.loans, e.payments, unitsConfirmed = u), e.budgets)
+        buildClose(l, i, today(), monthStartDay(), c, ChecklistExtras(e.rules, e.loans, e.payments, unitsConfirmed = u), e.plans, essentials())
     }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)

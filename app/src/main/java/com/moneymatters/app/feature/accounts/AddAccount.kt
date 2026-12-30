@@ -48,7 +48,7 @@ import com.moneymatters.app.ui.theme.MoneyTheme
 import java.time.LocalDate
 
 /** The kinds you can add by hand; deposits and holdings have their own flows on the Invest tab. */
-val AddableKinds = listOf(AccountKind.Bank, AccountKind.Cash, AccountKind.CreditCard, AccountKind.Loan)
+val AddableKinds = listOf(AccountKind.Bank, AccountKind.Cash, AccountKind.Broker, AccountKind.CreditCard, AccountKind.Loan)
 
 /**
  * Creates the account and, if an opening balance (or amount owed) is given, books it against `Equity:Opening`

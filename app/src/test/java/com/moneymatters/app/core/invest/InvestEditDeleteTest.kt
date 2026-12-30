@@ -231,7 +231,7 @@ class InvestEditDeleteTest {
         assertEquals(1_00_000.rupees + db.investDao().getFixedDeposit(acct)!!.interestTo(today), ledger.accountBalance(acct))
     }
 
-    @Test fun `a principal that was too low is corrected upward, and a confirmed statement value still stands`() = runBlocking {
+    @Test fun `a principal that was too low is corrected upward, and a confirmed statement value still stands`() = runBlocking<Unit> {
         val start = LocalDate.of(2026, 4, 1)
         val confirmed = LocalDate.of(2026, 9, 30)
         val acct = invest.openDeposit("HDFC FD", 90_000.rupees, 700, Compounding.Quarterly, start, start.plusYears(2), bank)
@@ -262,7 +262,7 @@ class InvestEditDeleteTest {
         assertEquals(2, ledger.transactionIdsFor(acct).size)
     }
 
-    @Test fun `reconciled deposit interest can be reversed once, and the reversal is its own entry`() = runBlocking {
+    @Test fun `reconciled deposit interest can be reversed once, and the reversal is its own entry`() = runBlocking<Unit> {
         val start = LocalDate.of(2026, 7, 1)
         val acct = invest.openDeposit("SBI FD", 1_00_000.rupees, 700, Compounding.Quarterly, start, start.plusYears(1), bank)
         invest.accrueInterest(acct, LocalDate.of(2026, 9, 30))

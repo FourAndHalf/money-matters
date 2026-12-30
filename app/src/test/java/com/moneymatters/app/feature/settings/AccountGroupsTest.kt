@@ -21,6 +21,7 @@ class AccountGroupsTest {
 
     private val everything = listOf(
         account("Wallet", AccountType.Asset, AccountKind.Cash), account("HDFC Bank", AccountType.Asset, AccountKind.Bank),
+        account("Groww", AccountType.Asset, AccountKind.Broker), account("Town kuri", AccountType.Asset, AccountKind.Kuri),
         account("Regalia", AccountType.Liability, AccountKind.CreditCard), account("SBI FD", AccountType.Asset, AccountKind.FixedDeposit),
         account("Index fund", AccountType.Asset, AccountKind.Investment), account("Gold", AccountType.Asset),
         account("Car loan", AccountType.Liability, AccountKind.Loan), account("EPF", AccountType.Asset).copy(inNetWorth = false),

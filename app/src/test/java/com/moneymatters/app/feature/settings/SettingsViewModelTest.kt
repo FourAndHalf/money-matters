@@ -260,12 +260,17 @@ class SettingsViewModelTest {
         assertEquals(1, db.ledgerDao().getAllAccounts().count { it.name == "Expenses:Pets" })
     }
 
-    @Test fun `an asset saved without a kind can be made a bank, once`() = runBlocking {
+    @Test fun `a bank account can be made a broker account and back, but only among places that hold money`() = runBlocking {
         val id = repo.createAccount("HDFC", AccountType.Asset)
         model.setKind(id, AccountKind.Bank)
         idle()
         assertEquals(AccountKind.Bank, db.ledgerDao().getAccount(id)!!.kind)
-        assertTrue(runCatching { repo.setKind(id, AccountKind.Cash) }.exceptionOrNull() is IllegalArgumentException)
+        model.setKind(id, AccountKind.Broker)
+        idle()
+        assertEquals(AccountKind.Broker, db.ledgerDao().getAccount(id)!!.kind)
+        assertTrue(runCatching { repo.setKind(id, AccountKind.FixedDeposit) }.exceptionOrNull() is IllegalArgumentException)
+        val deposit = repo.createAccount("SBI FD", AccountType.Asset, kind = AccountKind.FixedDeposit)
+        assertTrue(runCatching { repo.setKind(deposit, AccountKind.Bank) }.exceptionOrNull() is IllegalArgumentException)
         val groceries = repo.createAccount("Expenses:Food", AccountType.Expense)
         assertTrue(runCatching { repo.setKind(groceries, AccountKind.Bank) }.exceptionOrNull() is IllegalArgumentException)
     }

@@ -39,7 +39,10 @@ import androidx.compose.ui.unit.dp
 import com.moneymatters.app.core.ledger.AccountEntity
 import com.moneymatters.app.core.ledger.AccountGoal
 import com.moneymatters.app.core.ledger.AccountKind
+import com.moneymatters.app.core.budget.effectiveCountsAs
 import com.moneymatters.app.core.ledger.AccountType
+import com.moneymatters.app.core.ledger.CountsAs
+import com.moneymatters.app.core.ledger.PLAIN_KINDS
 import com.moneymatters.app.core.ledger.LiquidityTier
 import com.moneymatters.app.core.ledger.effectiveTier
 import com.moneymatters.app.core.ledger.label
@@ -126,7 +129,7 @@ fun AccountsEditorScreen(viewModel: SettingsViewModel, onBack: () -> Unit, onAdd
                 item("add") {
                     Column {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (shownSide == EditorSide.Assets) Pill("+ Bank or cash", { onAddAccount(AccountKind.Bank) })
+                            if (shownSide == EditorSide.Assets) Pill("+ Bank, cash or broker", { onAddAccount(AccountKind.Bank) })
                             if (shownSide == EditorSide.Liabilities) Pill("+ Card or loan", { onAddAccount(AccountKind.CreditCard) })
                             else Pill(if (adding) "Cancel" else if (shownSide == EditorSide.Assets) "+ Other asset" else "+ Add category", { adding = !adding })
                         }
@@ -280,11 +283,19 @@ private fun RenameField(account: AccountEntity, viewModel: SettingsViewModel) {
 /** What kind of asset it is (when nobody said), whether it counts, how liquid it is and which goal it counts towards. */
 @Composable
 private fun AssetOptions(account: AccountEntity, viewModel: SettingsViewModel, isKept: Boolean) {
-    if (account.kind == null && !isKept) {
-        Options("Do you pay from it?", "Then say what it is. It moves to Bank & cash, and Quick Add offers it.") {
-            Choice("It's a bank account", false) { viewModel.setKind(account.id, AccountKind.Bank) }
-            Choice("It's cash", false) { viewModel.setKind(account.id, AccountKind.Cash) }
+    if (!isKept && (account.kind == null || account.kind in PLAIN_KINDS)) {
+        Options(
+            if (account.kind == null) "Do you pay from it?" else "What it is",
+            if (account.kind == null) "Then say what it is, and Quick Add offers it." else "A broker account holds money waiting to be invested. It has no card, and what you move there counts as savings, past transfers too.",
+        ) {
+            Choice("Bank account", account.kind == AccountKind.Bank) { viewModel.setKind(account.id, AccountKind.Bank) }
+            Choice("Cash", account.kind == AccountKind.Cash) { viewModel.setKind(account.id, AccountKind.Cash) }
+            Choice("Broker account", account.kind == AccountKind.Broker) { viewModel.setKind(account.id, AccountKind.Broker) }
         }
+    }
+    if (!isKept) Options("Money moved here counts as", "Automatic is ${effectiveCountsAs(account.copy(countsAs = null)).label().lowercase()} for this account. This is for your four numbers only.") {
+        Choice("Automatic", account.countsAs == null) { viewModel.setCountsAs(account.id, null) }
+        CountsAs.entries.forEach { r -> Choice(r.label(), account.countsAs == r) { viewModel.setCountsAs(account.id, r) } }
     }
     SwitchRow("Count in net worth", account.inNetWorth) { viewModel.setInNetWorth(account.id, !account.inNetWorth) }
     Options(
@@ -298,6 +309,12 @@ private fun AssetOptions(account: AccountEntity, viewModel: SettingsViewModel, i
         Choice("No goal", account.goal == null) { viewModel.setGoal(account.id, null) }
         AccountGoal.entries.forEach { g -> Choice(g.label(), account.goal == g) { viewModel.setGoal(account.id, g) } }
     }
+}
+
+private fun CountsAs.label() = when (this) {
+    CountsAs.Everyday -> "Everyday money"
+    CountsAs.Savings -> "Savings"
+    CountsAs.Investments -> "Investments"
 }
 
 @Composable

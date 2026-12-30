@@ -2,12 +2,15 @@ package com.moneymatters.app.feature.dashboard
 
 import androidx.compose.runtime.Immutable
 import com.moneymatters.app.core.close.Period
-import com.moneymatters.app.feature.budgets.BudgetsState
+import com.moneymatters.app.core.budget.FourNumber
+import com.moneymatters.app.feature.budgets.NumbersState
 import com.moneymatters.app.feature.invest.InvestState
+import com.moneymatters.app.feature.kuri.KuriState
 import com.moneymatters.app.feature.loans.LoansState
 import com.moneymatters.app.feature.recurring.RecurringRow
 import com.moneymatters.app.feature.transactions.TransactionsState
 import com.moneymatters.app.feature.transactions.TxnStatus
+import com.moneymatters.app.core.money.Paise
 import com.moneymatters.app.core.money.formatInr
 import com.moneymatters.app.ui.components.Tone
 import java.time.LocalDate
@@ -17,7 +20,8 @@ import java.time.temporal.ChronoUnit
 sealed interface NeedsYouTarget {
     data class Loan(val accountId: String) : NeedsYouTarget
     data class Sip(val planId: String) : NeedsYouTarget
-    data object Budgets : NeedsYouTarget
+    data object Numbers : NeedsYouTarget
+    data class Kuri(val accountId: String) : NeedsYouTarget
     data object Uncategorized : NeedsYouTarget
     data object Drafts : NeedsYouTarget
     data object Prices : NeedsYouTarget
@@ -41,9 +45,10 @@ fun needsYouItems(
     transactions: TransactionsState,
     loans: LoansState? = null,
     invest: InvestState? = null,
-    budgets: BudgetsState? = null,
+    numbers: NumbersState? = null,
     recurring: List<RecurringRow> = emptyList(),
     periodToClose: Period? = null,
+    kuri: KuriState? = null,
 ): List<NeedsYouItem> {
     val late = mutableListOf<NeedsYouItem>()
     val soon = mutableListOf<NeedsYouItem>()
@@ -65,16 +70,17 @@ fun needsYouItems(
         }
     }
 
+    kuri?.rows.orEmpty().filter { it.due.isNotEmpty() }.forEach { k ->
+        val weeks = k.due.size
+        late += NeedsYouItem("${k.name}: ${if (weeks == 1) "week ${k.due.single()}" else "$weeks weeks"} to pay", Paise(k.weekly.value * weeks).formatInr(), "Due", Tone.Negative, NeedsYouTarget.Kuri(k.accountId))
+    }
+
     val rest = buildList {
-        val over = budgets?.rows.orEmpty().filter { it.isOver }
-        if (over.isNotEmpty()) {
-            add(
-                NeedsYouItem(
-                    if (over.size == 1) "${over.single().category} is over budget" else "${over.size} budgets are over",
-                    if (over.size == 1) over.single().let { "${(it.spent - it.budget).formatInr()} more than ${it.budget.formatInr()}" } else over.joinToString(", ") { it.category },
-                    "Over", Tone.Negative, NeedsYouTarget.Budgets,
-                ),
-            )
+        // Only the spending numbers can go over; more put away than planned is never a problem.
+        numbers?.takeIf { it.hasPay }?.current?.let { m ->
+            listOf(FourNumber.Fixed, FourNumber.GuiltFree).filter { m.left(it).value < 0 }.forEach { n ->
+                add(NeedsYouItem(if (n == FourNumber.Fixed) "Fixed costs are over your plan" else "Guilt-free spending is over your plan", "${m.left(n).abs().formatInr()} more than ${m.target(n).formatInr()}", "Over", Tone.Negative, NeedsYouTarget.Numbers))
+            }
         }
         val entries = transactions.groups.flatMap { it.items }
         val uncategorized = entries.count { it.uncategorized }

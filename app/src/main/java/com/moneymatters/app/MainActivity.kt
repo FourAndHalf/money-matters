@@ -39,8 +39,9 @@ import com.moneymatters.app.core.market.MarketRepository
 import com.moneymatters.app.core.market.MarketUpdater
 import com.moneymatters.app.core.market.MarketWorker
 import com.moneymatters.app.feature.market.MarketViewModel
-import com.moneymatters.app.core.budget.BudgetRepository
+import com.moneymatters.app.core.budget.NumbersRepository
 import com.moneymatters.app.core.ledger.LedgerDatabaseProvider
+import com.moneymatters.app.core.kuri.KuriRepository
 import com.moneymatters.app.core.loan.LoanRepository
 import com.moneymatters.app.core.ledger.LedgerRepository
 import com.moneymatters.app.core.reconcile.ReconcileRepository
@@ -61,10 +62,12 @@ import com.moneymatters.app.feature.lock.LockScreen
 import com.moneymatters.app.feature.onboarding.OnboardingSaver
 import com.moneymatters.app.feature.onboarding.OnboardingScreen
 import com.moneymatters.app.feature.onboarding.OnboardingWizard
-import com.moneymatters.app.feature.budgets.BudgetsViewModel
+import com.moneymatters.app.feature.budgets.NumbersProfile
+import com.moneymatters.app.feature.budgets.NumbersViewModel
 import com.moneymatters.app.feature.quickadd.QuickAddPrefs
 import com.moneymatters.app.feature.quickadd.QuickAddViewModel
 import com.moneymatters.app.feature.reconcile.ReconcileViewModel
+import com.moneymatters.app.feature.kuri.KuriViewModel
 import com.moneymatters.app.feature.loans.LoansViewModel
 import com.moneymatters.app.feature.recurring.RecurringViewModel
 import com.moneymatters.app.feature.reports.ReportsViewModel
@@ -120,14 +123,17 @@ class MainActivity : ComponentActivity() {
     private val recurringModel: RecurringViewModel by viewModels {
         viewModelFactory { initializer { RecurringViewModel(recurringRepo, ledgerRepo) } }
     }
-    private val budgetsModel: BudgetsViewModel by viewModels {
-        viewModelFactory { initializer { BudgetsViewModel(BudgetRepository(LedgerDatabaseProvider.get(applicationContext)), ledgerRepo, monthStartDay = { profiles.profile()?.monthStartDay ?: 1 }) } }
+    private val numbersModel: NumbersViewModel by viewModels {
+        viewModelFactory { initializer { NumbersViewModel(NumbersRepository(LedgerDatabaseProvider.get(applicationContext)), ledgerRepo, profile = { profiles.profile().let { NumbersProfile(it?.essentialCategories.orEmpty(), it?.monthStartDay ?: 1, it?.monthlyTakeHome) } }) } }
     }
     private val reconcileModel: ReconcileViewModel by viewModels {
         viewModelFactory { initializer { ReconcileViewModel(ledgerRepo, investRepo, ReconcileRepository(ledgerRepo, investRepo)) } }
     }
     private val reportsModel: ReportsViewModel by viewModels {
         viewModelFactory { initializer { ReportsViewModel(ledgerRepo, monthStartDay = { profiles.profile()?.monthStartDay ?: 1 }) } }
+    }
+    private val kuriModel: KuriViewModel by viewModels {
+        viewModelFactory { initializer { KuriViewModel(KuriRepository(LedgerDatabaseProvider.get(applicationContext), ledgerRepo), ledgerRepo) } }
     }
     private val loansModel: LoansViewModel by viewModels {
         viewModelFactory { initializer { LoansViewModel(LoanRepository(LedgerDatabaseProvider.get(applicationContext), ledgerRepo), ledgerRepo) } }
@@ -144,7 +150,7 @@ class MainActivity : ComponentActivity() {
         viewModelFactory {
             initializer { CloseViewModel(
                     ledgerRepo, investRepo, CloseRepository(LedgerDatabaseProvider.get(applicationContext), ledgerRepo), monthStartDay = { profiles.profile()?.monthStartDay ?: 1 },
-                    recurring = recurringRepo, loans = LoanRepository(LedgerDatabaseProvider.get(applicationContext), ledgerRepo), budgets = BudgetRepository(LedgerDatabaseProvider.get(applicationContext)),
+                    recurring = recurringRepo, loans = LoanRepository(LedgerDatabaseProvider.get(applicationContext), ledgerRepo), numbers = NumbersRepository(LedgerDatabaseProvider.get(applicationContext)), essentials = { profiles.profile()?.essentialCategories.orEmpty() },
                 ) }
         }
     }
@@ -278,7 +284,7 @@ class MainActivity : ComponentActivity() {
                 } else {
                     saveableState.SaveableStateProvider("app") {
                         // Null only for the moment before the first ledger read lands.
-                        booksModel.books.collectAsState().value?.let { MoneyMattersApp(it, quickAddModel, quickAddPrefs, settingsModel, investModel, closeModel, launchTarget, onLaunchHandled = { launchTarget = null }, recurring = recurringModel, budgets = budgetsModel, reconcile = reconcileModel, reports = reportsModel, loans = loansModel, market = marketModel, cleanStart = cleanStartModel) }
+                        booksModel.books.collectAsState().value?.let { MoneyMattersApp(it, quickAddModel, quickAddPrefs, settingsModel, investModel, closeModel, launchTarget, onLaunchHandled = { launchTarget = null }, recurring = recurringModel, numbers = numbersModel, reconcile = reconcileModel, reports = reportsModel, loans = loansModel, kuri = kuriModel, market = marketModel, cleanStart = cleanStartModel) }
                     }
                 }
             }

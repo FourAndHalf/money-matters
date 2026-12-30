@@ -182,10 +182,13 @@
         <tr><td>Lock</td><td>Locks on cold start and after the chosen time in the background (immediately / 1 min / 5 min, default 1 min; rotation doesn't count). Platform BiometricPrompt on Android 9+, passcode otherwise. Five free tries, then a 30s wait that doubles per miss up to 1 hour, persisted across restarts. Settings → Security can switch the lock off (the saved passcode is kept, so switching it back on needs no setup); off, the app opens straight to the books. Home-screen widgets: a net worth widget (4×1, or 4×2 with assets and liabilities) and an Add / Accounts pair (2×1 side by side, 2×2 stacked). The net worth widget reads an encrypted snapshot the app refreshes whenever it is open, and shows dots instead of figures while the app lock is on (it shows them when the lock is off); it has no controls of its own, and a tap opens the app, which locks as usual. The integrity hash chain lands separately.</td></tr>
         <tr><td>Drafts</td><td>Shown in lists and ledgers with a Draft badge, but never counted in a balance, running balance or month total until posted</td></tr>
         <tr><td>Visual design</td><td>"Paper &amp; Ink" (<code>design/DESIGN.md</code>): warm paper or near-black canvas, white or graphite modules on a hairline, Geist for words and JetBrains Mono for figures only. No accent colour: the ink anchor carries emphasis, and colour still means only gain, loss, warning or a milestone.</td></tr>
+        <tr><td>Four numbers, not category budgets</td><td>Take-home pay is split into <strong>fixed costs</strong> (starts at 55%), <strong>savings</strong> (10%), <strong>investments</strong> (10%) and <strong>guilt-free</strong> (what is left). Savings and investments count only money moved out of everyday accounts: to a broker, deposit, kuri or savings account, or into a holding. Money left in the bank, interest and price rises don't count, and money moved on from a broker into a holding counts once. A plan applies from its month on, so past months are judged by the plan they had. Old category budgets stay in the database, unread.</td></tr>
+        <tr><td>Broker accounts</td><td>A kind of its own. A bank account can be marked as one at any time; its entries stay and its past transfers count as savings.</td></tr>
+        <tr><td>Kuri</td><td>An asset account paid weekly. A payout takes the number's whole share out, so the account can go below zero while weeks are still owed, and ends at nothing. Passing a drawn number on is a swap: it earns a fee, the number is gone, and the one given in return joins the pool. Amounts, weeks and fees are typed in; none are built in.</td></tr>
         <tr><td>Account cards</td><td>Only bank accounts, cash in hand and credit cards get a card, in Accounts and on Home. Deposits, investments and loans are rows in their groups; one that was pinned stays pinned in the data but no longer shows on Home.</td></tr>
         <tr><td>Motion</td><td>Expressive, spring-based motion throughout (<code>design/DESIGN.md</code> → Motion): it can be interrupted, never blocks a tap, never shows an amount that isn't true, and falls back to instant changes or plain fades when the system's animations are off.</td></tr>
         <tr><td>Home (Phase 1)</td><td>Simple Home from the ledger: the month so far (from the month start day) leads, with net worth as one row into Accounts; then "Needs you", the pinned cards and recent entries. The full dashboard replaces it in Phase 3.</td></tr>
-        <tr><td>Arrangement</td><td>Each tab answers one question, has one hero, and explains each figure in one place (<code>design/DESIGN.md</code> → Arrangement). Anything waiting shows in one list on Home and nowhere else asks for attention: overdue EMIs and missed SIPs, those due soon (EMIs from 5 days ahead), budgets that are over, uncategorized entries, drafts, prices to review, broken recurring rules, a month ready to close. Each row opens the place that settles it.</td></tr>
+        <tr><td>Arrangement</td><td>Each tab answers one question, has one hero, and explains each figure in one place (<code>design/DESIGN.md</code> → Arrangement). Anything waiting shows in one list on Home and nowhere else asks for attention: overdue EMIs and missed SIPs, those due soon (EMIs from 5 days ahead), spending over the plan, kuri weeks due, uncategorized entries, drafts, prices to review, broken recurring rules, a month ready to close. Each row opens the place that settles it.</td></tr>
       </table></div>
     </section>
 
@@ -226,7 +229,7 @@ lot           (id, account_id, acquired_on, quantity, cost_paise, lock_until, fm
 price         (commodity, date, price, source, status, fetched_at)
 period        (id, month, status, closed_at, hash, prev_hash)
 audit_log     (id, entity, entity_id, action, before_json, after_json, at)
-recurring_rule, budget, goal, tax_rule (versioned per tax year), insight, price_fetch_log</code></pre>
+recurring_rule, number_plan, kuri, kuri_number, kuri_payment, goal, tax_rule (versioned per tax year), insight, price_fetch_log</code></pre>
       <p><strong>Invariant:</strong> for every transaction, the postings sum to zero in each currency. The database rejects any transaction that doesn't balance.</p>
 
       <h3>Example entries</h3>
@@ -235,6 +238,9 @@ recurring_rule, budget, goal, tax_rule (versioned per tax year), insight, price_
         <tr><td>Groceries via UPI</td><td>Expenses:Groceries 500</td><td>Assets:HDFC 500</td></tr>
         <tr><td>Dinner on credit card</td><td>Expenses:Dining 1,200</td><td>Liabilities:Card 1,200</td></tr>
         <tr><td>Card bill payment</td><td>Liabilities:Card 1,200</td><td>Assets:HDFC 1,200</td></tr>
+        <tr><td>Kuri week</td><td>Assets:Kuri 1,200</td><td>Assets:HDFC 1,200</td></tr>
+        <tr><td>Kuri payout (the number's whole share leaves the kuri)</td><td>Assets:HDFC 11,700</td><td>Assets:Kuri 11,700</td></tr>
+        <tr><td>Kuri payout passed on for a fee</td><td>Assets:HDFC 700</td><td>Income:Kuri Fees 700</td></tr>
         <tr><td>Loan EMI</td><td>Liabilities:Loan 8,000 + Expenses:Interest 2,000</td><td>Assets:HDFC 10,000</td></tr>
         <tr><td>ATM withdrawal</td><td>Assets:Cash 5,000</td><td>Assets:HDFC 5,000</td></tr>
         <tr><td>Lent to a friend</td><td>Assets:Receivable:Ravi 2,000</td><td>Assets:HDFC 2,000</td></tr>
@@ -467,7 +473,7 @@ Day 1   Dr  Assets:MF:PPFAS Flexi  (123.456 u @ ₹81.00)   10,000
         <tr><td>Transactions</td><td>List, calendar, monthly views, search</td></tr>
         <tr><td>Accounts</td><td>Net worth, cards, account groups with totals, loans, reconciliation</td></tr>
         <tr><td>Invest</td><td>Portfolio, holdings, deposits, SIPs, allocation; prices, gains and markets as pages</td></tr>
-        <tr><td>More</td><td>Plan ahead (budgets, recurring, loans, goals) · Look back (reports, close, audit log, insights, tax) · App and data (settings, backup)</td></tr>
+        <tr><td>More</td><td>Plan ahead (four numbers, recurring, loans, kuri, goals) · Look back (reports, close, audit log, insights, tax) · App and data (settings, backup)</td></tr>
       </table></div>
       <p>A floating <strong>+</strong> button on every tab opens Quick Add. Back returns to Home before it leaves the app.</p>
     </section>
@@ -566,6 +572,7 @@ Day 1   Dr  Assets:MF:PPFAS Flexi  (123.456 u @ ₹81.00)   10,000
           <li>Account tree grouped by type, with balances and a net worth total. An asset that isn't a bank, cash, deposit or holding is under Other assets</li>
           <li>Credit cards: outstanding, statement date, due date, available limit, interest-risk flag</li>
           <li>Loans: outstanding principal, EMI schedule, interest paid</li>
+          <li>Kuri: weeks paid and due, numbers still to be drawn, payouts taken or passed on, fees earned</li>
           <li>Earmarks / sinking funds (emergency, Diwali, insurance…)</li>
           <li>Add, edit, archive accounts; set liquidity tier and goal link</li>
         </ul>
@@ -603,12 +610,14 @@ Day 1   Dr  Assets:MF:PPFAS Flexi  (123.456 u @ ₹81.00)   10,000
       </div>
 
       <div class="page">
-        <h3>Budgets <span class="id">P12</span> <span class="tag">Phase 2</span></h3>
+        <h3>Your four numbers <span class="id">P12</span> <span class="tag">Phase 2</span></h3>
         <ul>
-          <li>Budget per category / sub-category: weekly, monthly or annual</li>
-          <li>Spent vs budget, pace projection ("over by the 22nd")</li>
-          <li>Overspend acknowledgement and budget transfer between categories</li>
-          <li>Copy last period's budgets</li>
+          <li>Guilt-free money left leads, here and on Home. Then what was put away, then what was spent</li>
+          <li>Savings and investments as blocks: ten make the plan, more stack above its line. The next step is always an amount: to the plan, or to beat the best month</li>
+          <li>Try an amount to see the share of pay, days of fixed costs covered, a year of it, and guilt-free money left; then move it</li>
+          <li>Twelve months against each month's own plan, and how many in a row met it</li>
+          <li>Fixed costs are essential categories and whole loan repayments; any category moves to guilt-free with a tap</li>
+          <li>Until this month's pay is in, shares use the average of the last three months' pay</li>
         </ul>
       </div>
 
@@ -670,7 +679,7 @@ Day 1   Dr  Assets:MF:PPFAS Flexi  (123.456 u @ ₹81.00)   10,000
       <div class="page">
         <h3>Reports <span class="id">P18</span> <span class="tag">Phase 2</span></h3>
         <ul>
-          <li><strong>Month-end report:</strong> income statement vs budget / last month / 3-month average; balance sheet start → end; cash flow; savings and investment rate; runway and leeway change; decision breakdown (need/want, planned/unplanned, regret rate, impact prompts and reasons); subscriptions; reconciliation summary; prior-period adjustments; tax snapshot; AI narrative</li>
+          <li><strong>Month-end report:</strong> income statement vs last month / 3-month average; the four numbers vs plan; balance sheet start → end; cash flow; savings and investment rate; runway and leeway change; decision breakdown (need/want, planned/unplanned, regret rate, impact prompts and reasons); subscriptions; reconciliation summary; prior-period adjustments; tax snapshot; AI narrative</li>
           <li><strong>Statements:</strong> balance sheet, income statement, cash flow, trial balance, general ledger, journal register</li>
           <li><strong>Stats:</strong> category pie, trends over time, by payee, by payment method</li>
           <li>Period picker (month, tax year, custom); export to PDF / CSV / Excel / Beancount</li>

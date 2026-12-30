@@ -55,7 +55,7 @@ const val NOT_IN_NET_WORTH = "Not in net worth"
 const val OTHER_ASSETS = "Other assets"
 
 /** The groups accounts are shown in, in order, on the Accounts tab and in Settings alike. */
-val ACCOUNT_GROUP_ORDER = listOf("Bank & cash", "Credit cards", "Fixed deposits", "Investments", OTHER_ASSETS, "Loans", NOT_IN_NET_WORTH)
+val ACCOUNT_GROUP_ORDER = listOf("Bank & cash", "Credit cards", "Broker accounts", "Fixed deposits", "Kuri", "Investments", OTHER_ASSETS, "Loans", NOT_IN_NET_WORTH)
 
 /** Which of [ACCOUNT_GROUP_ORDER] an asset or liability belongs to. An asset of no particular kind (gold, tax to claim back) isn't a bank. */
 fun AccountEntity.groupTitle(): String = when {
@@ -66,6 +66,8 @@ fun AccountEntity.groupTitle(): String = when {
         AccountKind.FixedDeposit -> "Fixed deposits"
         AccountKind.Investment -> "Investments"
         AccountKind.Loan -> "Loans"
+        AccountKind.Broker -> "Broker accounts"
+        AccountKind.Kuri -> "Kuri"
         null -> if (type == AccountType.Liability) "Loans" else OTHER_ASSETS
     }
 }
@@ -92,6 +94,8 @@ fun AccountKind.label() = when (this) {
     AccountKind.Loan -> "Loan"
     AccountKind.FixedDeposit -> "Fixed deposit"
     AccountKind.Investment -> "Investments"
+    AccountKind.Broker -> "Broker account"
+    AccountKind.Kuri -> "Kuri"
 }
 
 fun PaymentMethod.label() = when (this) {

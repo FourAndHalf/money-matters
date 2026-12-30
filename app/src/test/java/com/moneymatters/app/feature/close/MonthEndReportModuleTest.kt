@@ -5,7 +5,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import com.github.takahirom.roborazzi.captureRoboImage
-import com.moneymatters.app.core.close.BudgetResult
+import com.moneymatters.app.core.budget.monthNumbers
 import com.moneymatters.app.core.close.CategoryChange
 import com.moneymatters.app.core.close.EntryCounts
 import com.moneymatters.app.core.close.MonthEndReport
@@ -32,7 +32,7 @@ class MonthEndReportModuleTest {
         savingsRateBps = 5_206, netInvested = 10_000.rupees, investmentRateBps = 1_652, previousExpenses = 26_000.rupees, averageExpenses = Paise(2_633_333),
         movers = listOf(CategoryChange("Expenses:Food", 9_000.rupees, 6_000.rupees, 6_333.rupees)),
         needs = 20_000.rupees, wants = 9_000.rupees, investing = Paise.Zero, untagged = Paise.Zero, planned = 20_000.rupees, unplanned = 9_000.rupees,
-        budgets = listOf(BudgetResult("Food", 8_000.rupees, 9_000.rupees)), entries = EntryCounts(5, 0, 0, 1, 0),
+        numbers = monthNumbers(takeHome = 60_000, fixed = 30_000, savings = 9_000, investments = 3_000, guiltFree = 16_000), entries = EntryCounts(5, 0, 0, 1, 0),
         netWorthStart = 171_000.rupees, netWorthEnd = 202_500.rupees,
     )
 
@@ -47,10 +47,10 @@ class MonthEndReportModuleTest {
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/month_end_report.png")
     }
 
-    @Test fun `the report says what moved against last month and what went over budget`() {
+    @Test fun `the report says what moved against last month and what each of the four numbers came to`() {
         compose.setContent { MoneyMattersTheme { MonthEndReportModule(report) } }
         compose.onNodeWithText("₹9,000 (+₹3,000 on last month)").assertIsDisplayed()
-        compose.onNodeWithText("₹9,000 of ₹8,000 · over").assertIsDisplayed()
+        compose.onNodeWithText("₹16,000 · 27% of 25%").assertIsDisplayed()
         compose.onNodeWithText("₹26,333.33").assertIsDisplayed()
     }
 

@@ -1,11 +1,9 @@
 package com.moneymatters.app.feature.dashboard
 
-import com.moneymatters.app.core.budget.BudgetPeriod
-import com.moneymatters.app.core.budget.DateRange
+import com.moneymatters.app.core.budget.monthNumbers
+import com.moneymatters.app.core.budget.numbersState
 import com.moneymatters.app.core.close.Period
 import com.moneymatters.app.core.money.rupees
-import com.moneymatters.app.feature.budgets.BudgetRow
-import com.moneymatters.app.feature.budgets.BudgetsState
 import com.moneymatters.app.feature.invest.InvestState
 import com.moneymatters.app.feature.invest.SipRow
 import com.moneymatters.app.feature.loans.LoanRow
@@ -36,15 +34,10 @@ class NeedsYouTest {
 
     private fun invest(vararg sips: SipRow) = InvestState(emptyList(), 0.rupees, 0.rupees, 0.rupees, null, null, 0, emptyMap(), sips = sips.toList())
 
-    private fun budget(name: String, spent: Int, cap: Int = 5_000) = BudgetRow(
-        name, name, name, BudgetPeriod.Monthly, DateRange(LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 31)), cap.rupees, spent.rupees, (cap - spent).rupees,
-        spent.toFloat() / cap, 0.6f, BudgetPace.OnPace, null,
-    )
-
-    private fun budgets(vararg rows: BudgetRow) = BudgetsState(rows.toList(), 0.rupees, 0.rupees)
+    private fun numbers(fixed: Int, guiltFree: Int, savings: Int = 0) = numbersState(monthNumbers(100_000, fixed, savings, 0, guiltFree))
 
     @Test fun `with nothing waiting there is nothing to show`() {
-        assertTrue(needsYouItems(today, entries(txn("a")), loans(loan("l", today.plusDays(20))), invest(SipRow("s", "Index", 5_000.rupees, "monthly", null, 0, 0, false)), budgets(budget("Dining", 4_000))).isEmpty())
+        assertTrue(needsYouItems(today, entries(txn("a")), loans(loan("l", today.plusDays(20))), invest(SipRow("s", "Index", 5_000.rupees, "monthly", null, 0, 0, false)), numbers(fixed = 55_000, guiltFree = 25_000, savings = 60_000)).isEmpty())
     }
 
     @Test fun `late money comes first, then money about to leave, then the rest`() {
@@ -52,15 +45,15 @@ class NeedsYouTest {
             today, entries(txn("a", TxnStatus.Draft), txn("b", uncategorized = true)),
             loans(loan("soon", today.plusDays(1)), loan("late", today.minusDays(3))),
             invest(SipRow("s", "Index", 5_000.rupees, "monthly", null, 1, 0, false)),
-            budgets(budget("Dining", 6_200)), periodToClose = Period(LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30)),
+            numbers(fixed = 40_000, guiltFree = 26_200), periodToClose = Period(LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30)),
         )
         assertEquals(
-            listOf(NeedsYouTarget.Loan("late"), NeedsYouTarget.Loan("soon"), NeedsYouTarget.Sip("s"), NeedsYouTarget.Budgets, NeedsYouTarget.Uncategorized, NeedsYouTarget.Drafts, NeedsYouTarget.Close),
+            listOf(NeedsYouTarget.Loan("late"), NeedsYouTarget.Loan("soon"), NeedsYouTarget.Sip("s"), NeedsYouTarget.Numbers, NeedsYouTarget.Uncategorized, NeedsYouTarget.Drafts, NeedsYouTarget.Close),
             items.map { it.target },
         )
         assertEquals("₹9,500 was due 3 days ago", items[0].detail)
         assertEquals("Tomorrow", items[1].badge)
-        assertEquals("₹1,200 more than ₹5,000", items[3].detail)
+        assertEquals("₹1,200 more than ₹25,000", items[3].detail)
     }
 
     @Test fun `an EMI shows from five days ahead, and never once the loan is cleared`() {
