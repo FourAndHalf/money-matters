@@ -43,14 +43,14 @@ class RecurringScreensTest {
         val rows = buildRows(listOf(rentRule), accounts)
         compose.setContent { MoneyMattersTheme { RecurringListContent(rows, null, {}, {}, { _, _ -> }, {}) } }
         compose.onNodeWithText("Rent").assertIsDisplayed()
-        compose.onNodeWithText("₹25,000.00").assertIsDisplayed()
+        compose.onNodeWithText("₹25,000").assertIsDisplayed()
         compose.onNodeWithText("Monthly · next 5 Nov 2026 · HDFC Bank → Expenses:Rent").assertIsDisplayed()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/recurring_list.png")
     }
 
     @Test fun `an empty schedule explains what to add`() {
         compose.setContent { MoneyMattersTheme { RecurringListContent(emptyList(), null, {}, {}, { _, _ -> }, {}) } }
-        compose.onNodeWithText("Add salary, rent, EMIs and subscriptions once, and they are booked for you on their dates.").assertIsDisplayed()
+        compose.onNodeWithText("No recurring rules yet.").assertIsDisplayed()
     }
 
     @Test fun `paused, draft and broken rules are labelled`() {
@@ -122,7 +122,7 @@ class RecurringScreensTest {
     @Test fun `the form shows its fields, and editing adds delete and pause`() {
         compose.setContent { MoneyMattersTheme { RecurringFormContent(RecurringForm(start), accounts, null, {}, {}, {}, {}) } }
         compose.onNodeWithText("Add rule").assertIsDisplayed()
-        compose.onNodeWithText("Name (becomes the payee)").assertIsDisplayed()
+        compose.onNodeWithText("Payee").assertIsDisplayed()
         assertEquals(0, compose.onAllNodesWithText("Delete rule").fetchSemanticsNodes().size)
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/recurring_form.png")
     }

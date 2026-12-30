@@ -34,6 +34,7 @@ import com.moneymatters.app.feature.transactions.TransactionSummary
 import com.moneymatters.app.ui.components.AccountRow
 import com.moneymatters.app.ui.components.BarSegment
 import com.moneymatters.app.ui.components.CircleIconButton
+import com.moneymatters.app.ui.components.displayInr
 import com.moneymatters.app.ui.components.Module
 import com.moneymatters.app.ui.components.ModuleHeader
 import com.moneymatters.app.ui.components.MoneyText
@@ -109,15 +110,15 @@ fun HomeScreen(
         if (attention.isNotEmpty()) padded(margin, "attention") { NeedsYouModule(attention, onAttention) }
         padded(margin, "accounts") {
             Column {
-                ModuleHeader("Accounts", subtitle = if (state.accounts.isEmpty()) null else "Tap a card to open it", modifier = Modifier.riseIn().padding(start = 2.dp, top = 8.dp), action = { Pill("View all", onOpenAccounts) })
-                if (state.accounts.isEmpty()) Module { EmptyLine("No pinned accounts. Pin one from its card in Accounts.") } else AccountStack(state.accounts, onOpenAccount, onEditCard = onEditCard, onTogglePin = onTogglePin, showPanel = false)
+                ModuleHeader("Accounts", modifier = Modifier.riseIn().padding(start = 2.dp, top = 8.dp), action = { Pill("View all", onOpenAccounts) })
+                if (state.accounts.isEmpty()) Module { EmptyLine("No pinned accounts") } else AccountStack(state.accounts, onOpenAccount, onEditCard = onEditCard, onTogglePin = onTogglePin, showPanel = false)
             }
         }
         padded(margin, "recent") {
             Module {
                 ModuleHeader("Recent", action = { Pill("View all", onOpenTransactions) })
                 state.recent.forEachIndexed { i, txn -> SummaryRow(txn, onOpenTransaction, divider = i < state.recent.lastIndex) }
-                if (state.recent.isEmpty()) EmptyLine("No transactions yet. Tap + to add one.")
+                if (state.recent.isEmpty()) EmptyLine("No transactions yet")
             }
         }
     }
@@ -161,7 +162,7 @@ private fun NumbersMonth(state: HomeState, numbers: NumbersState, onOpenNumbers:
     val m = numbers.current
     val left = m.left(FourNumber.GuiltFree)
     Module(shape = MoneyTheme.shapes.xl) {
-        Text(if (left.value >= 0) "Guilt-free money left" else "Past your guilt-free money by", style = MoneyTheme.type.bodySm, color = c.muted)
+        Text(if (left.value >= 0) "Guilt-free left" else "Over guilt-free by", style = MoneyTheme.type.bodySm, color = c.muted)
         MoneyText(left.abs(), MoneyTheme.type.metricHero, showPaise = false, color = if (left.value >= 0) c.ink else c.negative, modifier = Modifier.padding(top = 6.dp, bottom = 14.dp))
         PayBar(numbers)
         Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -175,7 +176,7 @@ private fun NumbersMonth(state: HomeState, numbers: NumbersState, onOpenNumbers:
             }
         }
         RowDivider()
-        NavRow("Your four numbers", onOpenNumbers, subtitle = "${(m.savings + m.investments).formatInr()} put away this month")
+        NavRow("Your four numbers", onOpenNumbers, subtitle = "${(m.savings + m.investments).displayInr()} put away")
         NavRow("Net worth", onOpenAccounts, divider = false) { MoneyText(state.netWorth, MoneyTheme.type.metricTable, showPaise = false) }
     }
 }
@@ -189,7 +190,7 @@ private fun NeedsYouModule(items: List<NeedsYouItem>, onAttention: (NeedsYouTarg
     Module {
         ModuleHeader("Needs you")
         shown.forEachIndexed { i, item ->
-            NavRow(item.title, { onAttention(item.target) }, subtitle = item.detail, divider = folds || i < shown.lastIndex) { StatusBadge(item.badge, item.tone) }
+            NavRow(item.title, { onAttention(item.target) }, subtitle = item.detail.ifEmpty { null }, divider = folds || i < shown.lastIndex) { StatusBadge(item.badge, item.tone) }
         }
         if (folds) Pill("${items.size - ATTENTION_SHOWN} more", { all = true }, modifier = Modifier.padding(top = 10.dp))
     }

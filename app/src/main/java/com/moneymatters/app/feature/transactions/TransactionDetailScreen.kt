@@ -127,7 +127,7 @@ private fun AmountHero(detail: TransactionDetail) {
     val c = MoneyTheme.colors
     Module(Modifier.sharedContainer("entry-${detail.id}"), shape = MoneyTheme.shapes.xl) {
         Text("${detail.category} · ${detail.accountName}", style = MoneyTheme.type.bodySm, color = c.muted)
-        MoneyText(detail.amount, style = MoneyTheme.type.metricHero, showPaise = false, color = amountColor(detail.amount, detail.isTransfer), modifier = Modifier.padding(top = 6.dp, bottom = 14.dp))
+        MoneyText(detail.amount, style = MoneyTheme.type.metricHero, showPaise = false, compact = false, color = amountColor(detail.amount, detail.isTransfer), modifier = Modifier.padding(top = 6.dp, bottom = 14.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             detail.status.look()?.let { (text, tone, icon) -> StatusBadge(text, tone, icon = icon) }
             detail.decision?.let { StatusBadge(it.name.lowercase().replaceFirstChar(Char::uppercase), Tone.Neutral) }
@@ -148,7 +148,7 @@ private fun ReasonPanel(reason: String) {
 private fun JournalModule(detail: TransactionDetail) {
     val c = MoneyTheme.colors
     Module {
-        ModuleHeader("Journal", subtitle = "Postings")
+        ModuleHeader("Journal")
         InnerPanel {
             detail.postings.forEachIndexed { i, posting ->
                 PostingLineRow(posting.account, posting.debit, posting.credit, Modifier.padding(vertical = 5.dp))
@@ -165,7 +165,7 @@ private fun JournalModule(detail: TransactionDetail) {
 private fun AuditModule(audit: List<AuditEntry>) {
     if (audit.isEmpty()) return
     Module {
-        ModuleHeader("Audit history", subtitle = "Every change, before and after")
+        ModuleHeader("Audit history")
         audit.forEachIndexed { i, entry ->
             AuditRow(entry.whenLabel, entry.summary, before = entry.before, after = entry.after)
             if (i < audit.lastIndex) RowDivider()

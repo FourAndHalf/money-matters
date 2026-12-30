@@ -130,13 +130,13 @@ class LoansScreenTest {
         compose.setContent { MoneyMattersTheme { LoansListContent(state, {}, {}, {}) } }
         compose.onNodeWithText("Home Loan").assertIsDisplayed()
         compose.onNodeWithText("8.50% · EMI ₹10,259 · next 5 Nov 2026").assertIsDisplayed()
-        compose.onNodeWithText("Owed in total").assertIsDisplayed()
+        compose.onNodeWithText("Total owed").assertIsDisplayed()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/loans_list.png")
     }
 
     @Test fun `an empty list tells you to add a loan account first`() {
         compose.setContent { MoneyMattersTheme { LoansListContent(LoansState(emptyList(), emptyMap()), {}, {}, {}) } }
-        compose.onNodeWithText("Add a loan account under Accounts first, then describe its rate and EMI here to see its schedule and interest.").assertIsDisplayed()
+        compose.onNodeWithText("Add a loan account in Accounts first.").assertIsDisplayed()
     }
 
     @Test fun `an overdue loan is flagged on the list`() {
@@ -149,7 +149,7 @@ class LoansScreenTest {
         var paid = false
         val detail = buildLoans(listOf(terms), emptyList(), ledger()).details.getValue("loan")
         compose.setContent { MoneyMattersTheme { LoanDetailContent(detail, LocalDate.of(2026, 11, 5), "", null, {}, {}, { paid = true }, {}, {}, {}, {}) } }
-        compose.onNodeWithText("Interest still to pay").assertIsDisplayed()
+        compose.onNodeWithText("Interest remaining").assertIsDisplayed()
         compose.onNodeWithText("Next EMI due 5 Nov 2026: ₹6,717.33 principal + ₹3,541.67 interest.").assertIsDisplayed()
         compose.onNodeWithText("Pay EMI of ₹10,259.00").performClick()
         assertTrue(paid)

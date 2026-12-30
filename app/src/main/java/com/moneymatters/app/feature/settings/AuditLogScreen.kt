@@ -17,7 +17,6 @@ import androidx.compose.ui.unit.dp
 import com.moneymatters.app.ui.components.AuditRow
 import com.moneymatters.app.ui.components.DetailTopBar
 import com.moneymatters.app.ui.components.Module
-import com.moneymatters.app.ui.components.ModuleHeader
 import com.moneymatters.app.ui.components.RowDivider
 import com.moneymatters.app.ui.theme.MoneyTheme
 import java.time.Instant
@@ -42,7 +41,6 @@ fun AuditLogScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
         LazyColumn(contentPadding = PaddingValues(start = margin, top = MoneyTheme.spacing.sm, end = margin, bottom = 24.dp)) {
             item("entries") {
                 Module {
-                    ModuleHeader("Every change, before and after")
                     if (entries.isEmpty()) {
                         Text("Nothing yet.", style = MoneyTheme.type.bodyMd, color = MoneyTheme.colors.muted)
                     }

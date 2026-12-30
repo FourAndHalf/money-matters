@@ -46,6 +46,7 @@ import com.moneymatters.app.ui.components.ProgressTrack
 import com.moneymatters.app.ui.components.SegmentedControl
 import com.moneymatters.app.ui.components.StatusBadge
 import com.moneymatters.app.ui.components.Toggle
+import com.moneymatters.app.ui.components.displayInr
 import com.moneymatters.app.ui.theme.MoneyTheme
 import java.time.LocalDate
 
@@ -113,7 +114,7 @@ internal fun DepositContent(
                             accounts.forEach { a -> Pill(a.name, { onChange(form.copy(accountId = a.id)) }, style = if (form.accountId == a.id) PillStyle.Primary else PillStyle.Secondary) }
                         }
                     } else {
-                        Text("Recorded against your opening balances, so no bank balance changes. Interest earned so far is counted from the start date.", style = MoneyTheme.type.bodySm, color = MoneyTheme.colors.muted, modifier = Modifier.padding(top = 8.dp))
+                        Text("Booked against opening balance; bank balances stay unchanged.", style = MoneyTheme.type.bodySm, color = MoneyTheme.colors.muted, modifier = Modifier.padding(top = 8.dp))
                     }
                 }
             }
@@ -153,7 +154,7 @@ fun DepositDetailScreen(
             item("summary") {
                 Module(shape = MoneyTheme.shapes.xl) {
                     Text(if (detail.isClosed) "Paid out" else "Value today", style = MoneyTheme.type.bodySm, color = MoneyTheme.colors.muted)
-                    MoneyText(row.value, style = MoneyTheme.type.metricHero, showPaise = false, modifier = Modifier.padding(top = 6.dp, bottom = 10.dp))
+                    MoneyText(row.value, style = MoneyTheme.type.metricHero, showPaise = false, compact = false, modifier = Modifier.padding(top = 6.dp, bottom = 10.dp))
                     StatusBadge(row.badge.text, row.badge.tone, height = 24.dp)
                     if (!detail.isClosed) {
                         Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -167,22 +168,22 @@ fun DepositDetailScreen(
             item("facts") {
                 Module {
                     KeyValueRow("Principal", row.principal.formatInr(showPaise = true))
-                    KeyValueRow("Interest earned so far", detail.accruedInterest.formatInr(showPaise = true))
+                    KeyValueRow("Interest earned", detail.accruedInterest.formatInr(showPaise = true))
                     if (!detail.isClosed) {
-                        KeyValueRow("…of which not yet posted", detail.unpostedInterest.formatInr(showPaise = true))
-                        KeyValueRow("Value at maturity", detail.maturityValue.formatInr(showPaise = true))
+                        KeyValueRow("Unposted interest", detail.unpostedInterest.formatInr(showPaise = true))
+                        KeyValueRow("At maturity", detail.maturityValue.formatInr(showPaise = true))
                     }
                     detail.confirmedLabel?.let { KeyValueRow("Last statement", it) }
                     KeyValueRow("Started", detail.startLabel)
                     KeyValueRow("Matures", detail.maturityLabel)
-                    if (detail.autoRenew) KeyValueRow("Renews automatically", "Yes")
+                    if (detail.autoRenew) KeyValueRow("Auto-renew", "Yes")
                     if (detail.isClosed) KeyValueRow("Closed", detail.closedLabel.orEmpty(), divider = false)
-                    else KeyValueRow("If broken today", detail.breakProceeds.formatInr(showPaise = true), divider = false)
+                    else KeyValueRow("Break value", detail.breakProceeds.formatInr(showPaise = true), divider = false)
                 }
             }
             item("manage") {
                 Module {
-                    ModuleHeader("Manage", subtitle = "Correct what you entered, or remove it everywhere")
+                    ModuleHeader("Manage")
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (!detail.isClosed) Pill("Edit deposit", onEdit)
                         Pill("Delete deposit", { confirmDelete = true }, style = PillStyle.Destructive)
@@ -191,7 +192,7 @@ fun DepositDetailScreen(
             }
             if (!detail.isClosed && detail.breakPenalty.value > 0) {
                 item("penalty") {
-                    Module { ModuleHeader("Breaking early costs ${detail.breakPenalty.formatInr(showPaise = true)}", subtitle = "Interest is recalculated at the lower rate. There's no penalty within 30 days of maturity.") }
+                    Module { ModuleHeader("Early break penalty: ${detail.breakPenalty.formatInr(showPaise = true)}", subtitle = "No penalty within 30 days of maturity") }
                 }
             }
         }
@@ -267,7 +268,7 @@ internal fun DepositCloseContent(
 internal fun MaturityLadderModule(ladder: List<MaturityRung>, modifier: Modifier = Modifier, expanded: Boolean = true, onToggle: () -> Unit = {}) {
     val c = MoneyTheme.colors
     Module(modifier) {
-        CollapsibleModuleHeader("Maturity ladder", expanded, onToggle, subtitle = "${ladder.sumOf { it.count }} deposits maturing, ${Paise(ladder.sumOf { it.amount.value }).formatInr()} in all")
+        CollapsibleModuleHeader("Maturity ladder", expanded, onToggle, subtitle = "${ladder.sumOf { it.count }} deposits · ${Paise(ladder.sumOf { it.amount.value }).displayInr()}")
         CollapsibleBody(expanded) {
         ladder.forEachIndexed { i, rung ->
             Row(Modifier.fillMaxWidth().padding(top = if (i == 0) 0.dp else 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -276,7 +277,7 @@ internal fun MaturityLadderModule(ladder: List<MaturityRung>, modifier: Modifier
                     if (rung.count > 1) Text("${rung.count} deposits", style = MoneyTheme.type.bodySm, color = c.muted)
                 }
                 ProgressTrack(rung.fraction, Modifier.weight(1f).padding(horizontal = 8.dp))
-                Text(rung.amount.formatInr(), style = MoneyTheme.type.metricTable, color = c.ink, softWrap = false)
+                Text(rung.amount.displayInr(), style = MoneyTheme.type.metricTable, color = c.ink, softWrap = false)
             }
         }
         }

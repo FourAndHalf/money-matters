@@ -54,7 +54,7 @@ class AccountStackTest {
         compose.setContent { MoneyMattersTheme { AccountStack(listOf(card), onOpenAccount = {}) } }
         compose.onNodeWithText("25% used").assertIsDisplayed()
         compose.onNodeWithText("₹75,000").assertIsDisplayed()
-        compose.onNodeWithText("22nd of the month").assertIsDisplayed()
+        compose.onNodeWithText("22nd monthly").assertIsDisplayed()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/accounts_stack_card.png")
     }
 

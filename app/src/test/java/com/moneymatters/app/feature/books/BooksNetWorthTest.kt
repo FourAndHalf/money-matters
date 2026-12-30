@@ -52,7 +52,7 @@ class BooksNetWorthTest {
 
         val row = buildBooks(repo.snapshot().first(), LocalDate.of(2026, 10, 20), zone = ZoneOffset.UTC).accounts.groups.single { it.title == "Credit cards" }.items.single()
 
-        assertEquals("Credit card · Limit ₹1,00,000 · 25% used · statement on the 22nd · 1 entry", row.subtitle)
+        assertEquals("Limit ₹1,00,000 · 25% used · stmt 22nd", row.subtitle)
         assertEquals(listOf("1st", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st", "22nd", "23rd", "28th"), listOf(1, 2, 3, 4, 11, 12, 13, 21, 22, 23, 28).map(::ordinal))
         db.close()
     }
@@ -65,7 +65,7 @@ class BooksNetWorthTest {
         repo.postTransaction(LocalDate.of(2026, 10, 2), "Opening", listOf(PostingLine(gold, debit = 25_000.rupees), PostingLine(equity, credit = 25_000.rupees)))
         val books = buildBooks(repo.snapshot().first(), LocalDate.of(2026, 10, 20), zone = ZoneOffset.UTC)
         assertEquals(listOf(OTHER_ASSETS), books.accounts.groups.map { it.title })
-        assertEquals("Other asset · 1 entry", books.accounts.groups.single().items.single().subtitle)
+        assertEquals("1 entry", books.accounts.groups.single().items.single().subtitle)
         assertEquals(25_000.rupees, books.accounts.netWorth)
         db.close()
     }

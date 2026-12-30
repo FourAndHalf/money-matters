@@ -34,7 +34,7 @@ fun AccountRow(
     divider: Boolean = true,
     badge: (@Composable () -> Unit)? = null,
 ) {
-    val amountText = if (isLiability) "−${balance.formatInr()}" else balance.formatInr()
+    val amountText = if (isLiability) "−${balance.displayInr()}" else balance.displayInr()
     ListRow(
         title = name,
         subtitle = subtitle,

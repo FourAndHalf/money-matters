@@ -24,14 +24,13 @@ private fun Paise.inr() = formatInr(showPaise = true)
 fun MonthEndReportModule(r: MonthEndReport, modifier: Modifier = Modifier) {
     val c = MoneyTheme.colors
     Module(modifier) {
-        ModuleHeader("Month-end report", subtitle = "${r.period.label} preview")
+        ModuleHeader("Month-end report")
         KeyValueRow("Income", r.income.inr())
         KeyValueRow("Expenses", r.expenses.inr())
         KeyValueRow(if (r.surplus.value >= 0) "Surplus" else "Deficit", r.surplus.inr())
         KeyValueRow("Savings rate", r.savingsRateBps?.let(::formatBps) ?: "No income this month")
         KeyValueRow("Net invested", r.netInvested.inr())
-        KeyValueRow("Investment rate", r.investmentRateBps?.let(::formatBps) ?: "No income this month")
-        Text("Investing is not spending, so the two rates are reported separately.", style = MoneyTheme.type.bodySm, color = c.muted)
+        KeyValueRow("Investment rate", r.investmentRateBps?.let(::formatBps) ?: "No income this month", divider = false)
 
         Section("Net worth")
         KeyValueRow("Start of month", r.netWorthStart.inr())
@@ -40,12 +39,12 @@ fun MonthEndReportModule(r: MonthEndReport, modifier: Modifier = Modifier) {
 
         Section("Spending compared")
         KeyValueRow("Last month", r.previousExpenses.inr())
-        KeyValueRow("Average of the three before", if (r.averageExpenses.value > 0) r.averageExpenses.inr() else "Not enough history")
+        KeyValueRow("Prior 3-mo avg", if (r.averageExpenses.value > 0) r.averageExpenses.inr() else "Not enough history")
         r.movers.forEach { m ->
-            KeyValueRow(m.name.substringAfterLast(':'), "${m.current.formatInr()} (${m.change.formatInr(signed = true)} on last month)", divider = false)
+            KeyValueRow(m.name.substringAfterLast(':'), "${m.current.formatInr()} (${m.change.formatInr(signed = true)} vs prev)", divider = false)
         }
 
-        Section("How the spending was tagged")
+        Section("Tags")
         KeyValueRow("Needs", r.needs.inr())
         KeyValueRow("Wants", r.wants.inr())
         KeyValueRow("Investment", r.investing.inr())
@@ -54,7 +53,7 @@ fun MonthEndReportModule(r: MonthEndReport, modifier: Modifier = Modifier) {
         KeyValueRow("Unplanned", r.unplanned.inr(), divider = false)
 
         r.numbers?.let { m ->
-            Section("Your four numbers")
+            Section("Four numbers")
             FourNumber.entries.forEachIndexed { i, n ->
                 val share = m.share(n)
                 val isOver = !n.isSetAside && m.base.value > 0 && m.left(n).value < 0

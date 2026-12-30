@@ -199,7 +199,7 @@ fun QuickAddScreen(
                             // A split's lines are the amount, so here it only adds them up.
                             Text("Total", style = MoneyTheme.type.labelRegular, color = MoneyTheme.colors.muted)
                             val total = postings.fold(Paise.Zero) { sum, p -> sum + (p.debit ?: Paise.Zero) }
-                            MoneyText(total, style = MoneyTheme.type.metricHero, showPaise = total.value % 100 != 0L, modifier = Modifier.padding(top = 6.dp))
+                            MoneyText(total, style = MoneyTheme.type.metricHero, showPaise = total.value % 100 != 0L, compact = false, modifier = Modifier.padding(top = 6.dp))
                         } else {
                             fun type(text: String) {
                                 amountText = text

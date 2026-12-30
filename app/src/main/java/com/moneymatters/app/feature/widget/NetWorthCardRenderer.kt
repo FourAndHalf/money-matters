@@ -15,6 +15,9 @@ import androidx.core.content.res.ResourcesCompat
 import com.moneymatters.app.R
 import com.moneymatters.app.core.money.Paise
 import com.moneymatters.app.core.money.formatInr
+import com.moneymatters.app.core.money.formatInrCompact
+import com.moneymatters.app.feature.settings.NumberFormat
+import com.moneymatters.app.feature.settings.SettingsPrefs
 import com.moneymatters.app.ui.theme.DarkMoneyColors
 import com.moneymatters.app.ui.theme.LightMoneyColors
 import com.moneymatters.app.ui.theme.MoneyColors
@@ -35,7 +38,7 @@ private const val CORNER = 28f
  * down uniformly when the widget is shorter than the card.
  */
 internal object NetWorthCardRenderer {
-    fun render(context: Context, size: DpSize, snapshot: WidgetSnapshot?, hidden: Boolean): Bitmap {
+    fun render(context: Context, size: DpSize, snapshot: WidgetSnapshot?, hidden: Boolean, compact: Boolean = SettingsPrefs(context).numberFormat == NumberFormat.Compact): Bitmap {
         val density = context.resources.displayMetrics.density
         val bitmap = Bitmap.createBitmap(
             (size.width.value * density).roundToInt().coerceAtLeast(1),
@@ -48,7 +51,7 @@ internal object NetWorthCardRenderer {
         val scale = min(1f, size.height.value / natural)
         val canvas = Canvas(bitmap)
         canvas.scale(density * scale, density * scale)
-        Painter(context, canvas, size.width.value / scale, size.height.value / scale, if (dark) DarkMoneyColors else LightMoneyColors, dark)
+        Painter(context, canvas, size.width.value / scale, size.height.value / scale, if (dark) DarkMoneyColors else LightMoneyColors, dark, compact)
             .draw(snapshot, hidden, full, natural)
         return bitmap
     }
@@ -60,6 +63,7 @@ internal object NetWorthCardRenderer {
         val height: Float,
         val colors: MoneyColors,
         val dark: Boolean,
+        val compact: Boolean,
     ) {
         private val regular = font(context, R.font.jetbrains_mono_regular)
         private val medium = font(context, R.font.jetbrains_mono_medium)
@@ -75,7 +79,7 @@ internal object NetWorthCardRenderer {
                 text("Open Money Matters to start", pad, top + 21f, 40f, 13f, regular, colors.ink, fitWidth = contentWidth)
                 return
             }
-            val heroText = if (hidden) HIDDEN_AMOUNT else snapshot.netWorth.formatInr()
+            val heroText = if (hidden) HIDDEN_AMOUNT else snapshot.netWorth.show()
             val heroTop = top + if (full) 21f else 15f
             val heroSize = if (full) 34f else 28f
             val heroLine = if (full) 40f else 34f
@@ -90,7 +94,9 @@ internal object NetWorthCardRenderer {
             text(amount(snapshot.liabilities, hidden), width - pad, rowTop + 15f, 18f, 13f, medium, colors.negative, spacing = -0.01f, alignEnd = true)
         }
 
-        private fun amount(value: Paise, hidden: Boolean) = if (hidden) HIDDEN_AMOUNT else value.formatInr()
+        private fun Paise.show() = if (compact) formatInrCompact() else formatInr()
+
+        private fun amount(value: Paise, hidden: Boolean) = if (hidden) HIDDEN_AMOUNT else value.show()
 
         /** Module's look: surfaceLow tile, 28dp corners, a faint 1dp highlight edge. */
         private fun card() {

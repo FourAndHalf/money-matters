@@ -44,6 +44,7 @@ import com.moneymatters.app.ui.components.PillStyle
 import com.moneymatters.app.ui.components.SegmentedControl
 import com.moneymatters.app.ui.components.StatusBadge
 import com.moneymatters.app.ui.components.TabHeader
+import com.moneymatters.app.ui.components.displayInr
 import com.moneymatters.app.ui.components.Tone
 import com.moneymatters.app.ui.components.rememberSlideAcross
 import com.moneymatters.app.ui.components.spinWhile
@@ -115,7 +116,7 @@ fun InvestScreen(
         if (state.holdings.isEmpty() && state.pending.isEmpty() && state.deposits.isEmpty()) {
             item("empty") {
                 Module(Modifier.padding(horizontal = margin)) {
-                    ModuleHeader("Nothing invested yet", subtitle = "Tap + to add a stock, a mutual fund or a fixed deposit.")
+                    ModuleHeader("Nothing invested yet", subtitle = "Tap + to add a stock, fund or FD")
                 }
             }
         } else {
@@ -125,7 +126,7 @@ fun InvestScreen(
             if (state.pending.isNotEmpty()) {
                 item("in-transit") {
                     Module(Modifier.padding(horizontal = margin)) {
-                        CollapsibleModuleHeader("In transit", open == "in-transit", { toggle("in-transit") }, subtitle = "Paid for, waiting for units to be allotted")
+                        CollapsibleModuleHeader("In transit", open == "in-transit", { toggle("in-transit") }, subtitle = "${state.pending.size} awaiting allotment")
                         CollapsibleBody(open == "in-transit") {
                         state.pending.forEachIndexed { i, p ->
                             ListRow(
@@ -134,7 +135,7 @@ fun InvestScreen(
                                 divider = i < state.pending.lastIndex,
                                 trailing = {
                                     Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        Text(p.amount.formatInr(), style = MoneyTheme.type.metricTable, color = MoneyTheme.colors.ink, softWrap = false)
+                                        Text(p.amount.displayInr(), style = MoneyTheme.type.metricTable, color = MoneyTheme.colors.ink, softWrap = false)
                                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                             Pill("Cancel", { onCancelOrder(p.id) }, height = 26.dp)
                                             Pill("Allot", { onAllot(p.id) }, style = PillStyle.Primary, height = 26.dp)
@@ -175,7 +176,7 @@ fun InvestScreen(
                                 divider = i < state.deposits.lastIndex,
                                 modifier = Modifier.clickable(role = Role.Button, onClickLabel = "Open ${d.name}") { onOpenDeposit(d.accountId) },
                                 leading = { GlyphChip(text = "◈") },
-                                trailing = { AmountWithBadge(d.value.formatInr()) { StatusBadge(d.badge.text, d.badge.tone) } },
+                                trailing = { AmountWithBadge(d.value.displayInr()) { StatusBadge(d.badge.text, d.badge.tone) } },
                             )
                         }
                         }
@@ -187,7 +188,7 @@ fun InvestScreen(
                     Module(Modifier.padding(horizontal = margin)) {
                         CollapsibleModuleHeader(
                             "SIPs", open == "sips", { toggle("sips") },
-                            subtitle = if (state.sips.isEmpty()) "Monthly investments into a fund" else sipsSummary(state.sips),
+                            subtitle = if (state.sips.isEmpty()) "No active SIPs" else sipsSummary(state.sips),
                             action = { Pill("+ New", onNewSip, height = 28.dp) },
                         )
                         CollapsibleBody(open == "sips") {
@@ -195,7 +196,7 @@ fun InvestScreen(
                         state.sips.forEachIndexed { i, sip ->
                             ListRow(
                                 title = sip.fundName,
-                                subtitle = "${sip.amount.formatInr()} ${sip.scheduleLabel}" + (sip.nextLabel?.takeIf { !sip.ended }?.let { " · next $it" } ?: ""),
+                                subtitle = "${sip.amount.displayInr()} ${sip.scheduleLabel}" + (sip.nextLabel?.takeIf { !sip.ended }?.let { " · next $it" } ?: ""),
                                 divider = i < state.sips.lastIndex,
                                 modifier = Modifier.clickable(role = Role.Button, onClickLabel = "Open ${sip.fundName} SIP") { onOpenSip(sip.planId) },
                                 leading = { GlyphChip(text = "↻") },
@@ -228,10 +229,10 @@ fun InvestScreen(
                         if (state.prices.attentionCount > 0) StatusBadge("${state.prices.attentionCount} to review", Tone.Warning) else StatusBadge("All set", Tone.Positive)
                     }
                 }
-                val realised = state.gainsByYear.firstOrNull()?.let { "${it.label}: ${it.total.formatInr()} realised" }
-                val taxFree = state.harvest?.let { "${it.suggested.formatInr()} more can be booked tax-free" }
+                val realised = state.gainsByYear.firstOrNull()?.let { "${it.label}: ${it.total.displayInr()}" }
+                val taxFree = state.harvest?.let { "${it.suggested.displayInr()} tax-free room" }
                 if (realised != null || taxFree != null) NavRow("Capital gains & tax", onOpenGains, subtitle = listOfNotNull(realised, taxFree).joinToString(" · "))
-                NavRow("Markets", onOpenMarkets, subtitle = "Watchlist, screener, market mood and price alerts", divider = false)
+                NavRow("Markets", onOpenMarkets, divider = false)
             }
         }
     }
@@ -239,7 +240,7 @@ fun InvestScreen(
 
 /** What a folded section is worth, so the page reads without opening it. */
 @Composable
-private fun SectionTotal(paise: Long) = Text(Paise(paise).formatInr(), style = MoneyTheme.type.metricTable, color = MoneyTheme.colors.ink, softWrap = false)
+private fun SectionTotal(paise: Long) = Text(Paise(paise).displayInr(), style = MoneyTheme.type.metricTable, color = MoneyTheme.colors.ink, softWrap = false)
 
 /** `3 SIPs · 1 missed`: what needs doing shows even while the section is folded. */
 private fun sipsSummary(sips: List<SipRow>): String {
@@ -274,7 +275,7 @@ private fun SummaryModule(state: InvestState, showMove: Boolean, onShowMove: (Bo
         Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             Column {
                 Text("Invested", style = MoneyTheme.type.bodySm, color = c.muted)
-                Text(state.cost.formatInr(), style = MoneyTheme.type.metricTable, color = c.ink, softWrap = false)
+                Text(state.cost.displayInr(), style = MoneyTheme.type.metricTable, color = c.ink, softWrap = false)
             }
             Column(horizontalAlignment = Alignment.End) {
                 Text("XIRR", style = MoneyTheme.type.bodySm, color = c.muted)
@@ -283,7 +284,7 @@ private fun SummaryModule(state: InvestState, showMove: Boolean, onShowMove: (Bo
         }
         if (state.unpricedCount > 0) {
             StatusBadge(
-                "${state.unpricedCount} without a price, counted at cost",
+                "${state.unpricedCount} unpriced · at cost",
                 Tone.Warning,
                 modifier = Modifier.padding(top = 12.dp),
                 height = 24.dp,
@@ -320,7 +321,7 @@ internal fun GainLine(gain: Paise?, percent: Double?, modifier: Modifier = Modif
         return
     }
     val up = gain.value >= 0
-    val text = "${if (up) "▲" else "▼"} ${Paise(kotlin.math.abs(gain.value)).formatInr()}" + (percent?.let { " (${formatPercent(it)})" } ?: "")
+    val text = "${if (up) "▲" else "▼"} ${Paise(kotlin.math.abs(gain.value)).displayInr()}" + (percent?.let { " (${formatPercent(it)})" } ?: "")
     Text(text, style = MoneyTheme.type.metricTable, color = if (up) c.positive else c.negative, modifier = modifier)
 }
 
@@ -334,7 +335,7 @@ private fun HoldingListRow(row: HoldingRow, showMove: Boolean, divider: Boolean,
         modifier = Modifier.clickable(role = Role.Button, onClickLabel = "Open ${row.name}", onClick = onClick),
         leading = { GlyphChip(text = row.symbol.take(1)) },
         trailing = {
-            AmountWithBadge((row.marketValue ?: row.cost).formatInr()) {
+            AmountWithBadge((row.marketValue ?: row.cost).displayInr()) {
                 Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (row.gain != null) {
                         AnimatedContent(showMove, transitionSpec = { slide(targetState) }, contentAlignment = Alignment.CenterEnd, label = "rowGain") { day ->

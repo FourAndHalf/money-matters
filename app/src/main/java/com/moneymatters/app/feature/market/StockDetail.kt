@@ -27,6 +27,7 @@ import com.moneymatters.app.core.market.Verdict
 import com.moneymatters.app.core.market.scorecardFor
 import com.moneymatters.app.ui.components.DetailTopBar
 import com.moneymatters.app.ui.components.FormField
+import com.moneymatters.app.ui.components.FootnoteToggle
 import com.moneymatters.app.ui.components.InnerPanel
 import com.moneymatters.app.ui.components.KeyValueRow
 import com.moneymatters.app.ui.components.ListRow
@@ -96,7 +97,7 @@ internal fun StockDetail(vm: MarketViewModel, symbol: String, onBack: () -> Unit
                 card?.let { sc ->
                     item("scorecard") {
                         Module {
-                            ModuleHeader("Scorecard", subtitle = "Scored 0 to 10 against every NSE stock, on price and volume only")
+                            ModuleHeader("Scorecard", subtitle = "0–10 vs NSE universe (price & volume)")
                             sc.cards.forEachIndexed { i, cd ->
                                 Column(Modifier.padding(vertical = 8.dp)) {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -112,17 +113,17 @@ internal fun StockDetail(vm: MarketViewModel, symbol: String, onBack: () -> Unit
                     }
                     item("flags") {
                         Module {
-                            ModuleHeader("Red flags", subtitle = "From price, volume and NSE series only")
+                            ModuleHeader("Red flags")
                             if (sc.redFlags.isEmpty()) Text("None found in the price data.", style = MoneyTheme.type.bodyMd, color = c.muted)
                             sc.redFlags.forEachIndexed { i, f -> ListRow(f.title, subtitle = f.detail, divider = i < sc.redFlags.lastIndex, leading = { StatusBadge("▼", Tone.Negative) }) }
-                            Text("Promoter pledging, exchange surveillance lists and default risk need data this app does not have.", style = MoneyTheme.type.bodySm, color = c.muted, modifier = Modifier.padding(top = 8.dp))
+                            FootnoteToggle("Scope", Modifier.padding(top = 4.dp)) { Text("Promoter pledging, exchange surveillance lists and default risk need data this app does not have.", style = MoneyTheme.type.bodySm, color = c.muted) }
                         }
                     }
                 }
             }
             item("alerts") {
                 Module {
-                    ModuleHeader("Alerts", subtitle = "Checked after each price download", action = { Pill(if (adding) "Cancel" else "+ Alert", { adding = !adding }, height = 28.dp) })
+                    ModuleHeader("Alerts", action = { Pill(if (adding) "Cancel" else "+ Alert", { adding = !adding }, height = 28.dp) })
                     rules.forEachIndexed { i, r ->
                         ListRow(r.kind.label + (r.threshold?.let { " " + (if (it == it.toLong().toDouble()) it.toLong().toString() else it.toString()) } ?: ""), divider = i < rules.lastIndex,
                             trailing = { Pill("Delete", { vm.deleteRule(r.id) }, style = PillStyle.Destructive, height = 26.dp) })

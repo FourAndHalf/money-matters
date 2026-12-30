@@ -75,7 +75,7 @@ fun HoldingDetailScreen(
             item("summary") {
                 Module(shape = MoneyTheme.shapes.xl) {
                     Text("Current value", style = MoneyTheme.type.bodySm, color = MoneyTheme.colors.muted)
-                    MoneyText(row.marketValue ?: row.cost, style = MoneyTheme.type.metricHero, showPaise = false, modifier = Modifier.padding(top = 6.dp, bottom = 10.dp))
+                    MoneyText(row.marketValue ?: row.cost, style = MoneyTheme.type.metricHero, showPaise = false, compact = false, modifier = Modifier.padding(top = 6.dp, bottom = 10.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                         GainLine(row.gain, row.gainPercent)
                     }
@@ -111,7 +111,7 @@ fun HoldingDetailScreen(
             if (detail.lots.isNotEmpty()) {
                 item("lots") {
                     Module {
-                        ModuleHeader("Lots", subtitle = "Sold oldest first")
+                        ModuleHeader("Lots", subtitle = "FIFO")
                         detail.lots.forEachIndexed { i, lot ->
                             ListRow(
                                 title = "${lot.unitsLabel} units",
@@ -131,7 +131,7 @@ fun HoldingDetailScreen(
             if (detail.actions.isNotEmpty()) {
                 item("actions") {
                     Module {
-                        ModuleHeader("Dividends & actions", subtitle = if (detail.dividendTotal.value > 0) "${detail.dividendTotal.formatInr()} received so far" else null)
+                        ModuleHeader("Dividends & actions", subtitle = if (detail.dividendTotal.value > 0) "${detail.dividendTotal.formatInr()} total" else null)
                         detail.actions.forEachIndexed { i, a ->
                             ListRow(
                                 title = a.label,
@@ -175,7 +175,7 @@ fun HoldingDetailScreen(
             }
             item("manage") {
                 Module {
-                    ModuleHeader("Manage", subtitle = "Correct what you entered, or remove it everywhere")
+                    ModuleHeader("Manage")
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Pill("Reconcile", onCheck)
                         Pill("Edit details", onEdit)
@@ -226,14 +226,14 @@ fun HoldingDetailScreen(
 private fun PriceChartModule(chart: PriceChartData) {
     val c = MoneyTheme.colors
     Module {
-        ModuleHeader("Price", subtitle = "${chart.values.size} prices, ${chart.firstLabel} to ${chart.lastLabel}")
+        ModuleHeader("Price", subtitle = "${chart.firstLabel} – ${chart.lastLabel}")
         PriceChart(chart.values, reference = chart.averageCost)
         Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("Low ${chart.lowLabel}", style = MoneyTheme.type.bodySm, color = c.muted)
             Text("High ${chart.highLabel}", style = MoneyTheme.type.bodySm, color = c.muted)
         }
         chart.averageCostLabel?.let {
-            Text("- - Your average cost $it", style = MoneyTheme.type.bodySm, color = c.champagne, modifier = Modifier.padding(top = 4.dp))
+            Text("- - Avg cost $it", style = MoneyTheme.type.bodySm, color = c.champagne, modifier = Modifier.padding(top = 4.dp))
         }
     }
 }

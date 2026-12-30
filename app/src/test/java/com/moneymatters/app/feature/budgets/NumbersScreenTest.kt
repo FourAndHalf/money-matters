@@ -61,7 +61,7 @@ class NumbersScreenTest {
         assertEquals(NextGoal.Beat(800.rupees + Paise(1), "August"), p.next())
         assertEquals(NextGoal.Record(200.rupees, "August"), p.next(1_000.rupees))
         assertEquals(NextGoal.Plan(400.rupees), numbersState(monthNumbers(100_000, 0, 9_600, 0, 0)).savings.next())
-        assertEquals("Plan met. ₹801 more beats August, your best month", goalLine(p.next(), p.target))
+        assertEquals("Plan met · ₹801 to beat August", goalLine(p.next(), p.target))
     }
 
     @Test fun `a running month can't break a streak, but adds to it once it meets the plan`() {
@@ -86,10 +86,10 @@ class NumbersScreenTest {
     @Test fun `the overview shows the four numbers and opens one`() {
         var opened: FourNumber? = null
         show { NumbersOverview(state, today, { opened = it }, {}, {}) }
-        compose.onNodeWithText("Guilt-free money left").assertIsDisplayed()
+        compose.onNodeWithText("Guilt-free left").assertIsDisplayed()
         compose.onNodeWithText("₹8,500").assertIsDisplayed()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/numbers_overview_light.png")
-        compose.onNodeWithText("₹2,900 more reaches your plan of ₹10,000").performClick()
+        compose.onNodeWithText("₹2,900 to ₹10,000 plan").performClick()
         assertEquals(FourNumber.Investments, opened)
     }
 
@@ -103,7 +103,7 @@ class NumbersScreenTest {
         val counted = mutableListOf<Pair<String, Boolean>>()
         show { SetAsideDetail(state, FourNumber.Savings, { moved = it }, { id, broker -> counted += id to broker }, {}) }
         compose.onNodeWithText("+₹2,000").performClick()
-        compose.onNodeWithText("Your best month, ₹1,200 ahead of August").assertIsDisplayed()
+        compose.onNodeWithText("Best month · +₹1,200 vs August").assertIsDisplayed()
         compose.onNodeWithText("Trading account").performClick()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/numbers_savings_light.png")
         compose.onNodeWithText("Move ₹2,000").performClick()
@@ -140,7 +140,7 @@ class NumbersScreenTest {
 
     @Test fun `with no pay it asks for some instead of showing shares`() {
         show { NumbersOverview(numbersState(monthNumbers(0, 0, 0, 0, 700)), today, {}, {}, {}) }
-        compose.onNodeWithText("Add this month's income to see each number as a share of it.").assertIsDisplayed()
+        compose.onNodeWithText("Add income to see shares.").assertIsDisplayed()
         assertTrue(compose.onAllNodesWithText("₹700").fetchSemanticsNodes().isNotEmpty())
     }
 }

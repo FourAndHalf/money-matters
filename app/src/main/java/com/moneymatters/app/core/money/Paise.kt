@@ -72,9 +72,13 @@ fun Paise.formatInr(showPaise: Boolean = false, signed: Boolean = false): String
  * Amounts under ₹1 lakh are shown in full. Truncates (never rounds up) so a compact
  * figure never overstates a balance.
  */
-fun Paise.formatInrCompact(): String {
+fun Paise.formatInrCompact(signed: Boolean = false): String {
     val rupees = abs(value) / 100
-    val sign = if (value < 0) MINUS.toString() else ""
+    val sign = when {
+        value < 0 -> MINUS.toString()
+        signed && value > 0 -> "+"
+        else -> ""
+    }
     fun scaled(unit: Long, suffix: String): String {
         val whole = rupees / unit
         val decimals = when {
@@ -92,6 +96,6 @@ fun Paise.formatInrCompact(): String {
     return when {
         rupees >= 1_00_00_000 -> scaled(1_00_00_000, "Cr")
         rupees >= 1_00_000 -> scaled(1_00_000, "L")
-        else -> formatInr()
+        else -> formatInr(signed = signed)
     }
 }

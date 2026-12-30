@@ -137,7 +137,7 @@ fun BoxScope.AccountCardFace(
         Column {
             Text(amountLabel, style = t.bodySm, color = f.ink.copy(alpha = 0.62f))
             Text(
-                amount.formatInr(),
+                amount.displayInr(),
                 style = t.metricCard.copy(fontSize = 24.sp, lineHeight = 30.sp, letterSpacing = t.metricHero.letterSpacing),
                 color = f.ink,
                 modifier = Modifier.padding(top = 2.dp),

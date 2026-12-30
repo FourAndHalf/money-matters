@@ -91,7 +91,7 @@ class CloseScreenTest {
                 CloseScreen(state, "", null, onTypedName = {}, onBack = {}, onConfirm = {}, onConfirmAll = {}, onReconcile = {}, onPostInterest = {}, onOpenPrices = {}, onClose = {}, onCheck = { checked = it }, onCleanStart = { started = true })
             }
         }
-        compose.onNodeWithText("7 months are still open").assertIsDisplayed()
+        compose.onNodeWithText("7 open months").assertIsDisplayed()
         compose.onNodeWithText("Start clean from a date").performClick()
         assertTrue(started)
         compose.onNodeWithText("Check").performClick()

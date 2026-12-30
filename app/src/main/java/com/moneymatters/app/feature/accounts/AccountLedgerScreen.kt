@@ -98,7 +98,7 @@ private fun BalanceHero(state: AccountLedgerState) {
 
     Module(shape = MoneyTheme.shapes.xl) {
         Text(if (state.isLiability) "Outstanding" else "Current balance", style = MoneyTheme.type.bodySm, color = c.muted)
-        MoneyText(displayAmount, style = MoneyTheme.type.metricHero, showPaise = false, color = if (state.isLiability && displayAmount.value > 0) c.negative else c.ink, modifier = Modifier.padding(top = 6.dp, bottom = 14.dp))
+        MoneyText(displayAmount, style = MoneyTheme.type.metricHero, showPaise = false, compact = false, color = if (state.isLiability && displayAmount.value > 0) c.negative else c.ink, modifier = Modifier.padding(top = 6.dp, bottom = 14.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Box {
                 Pill(selectedPeriod, { periodExpanded = true }, trailingIcon = MoneyIcons.ChevronDown)

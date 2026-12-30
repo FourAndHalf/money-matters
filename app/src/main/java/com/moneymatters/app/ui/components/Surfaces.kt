@@ -24,6 +24,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -179,6 +180,36 @@ fun CollapsibleModuleHeader(
             }
         },
     )
+}
+
+/** A quiet disclosure for accounting and methodology notes that stay out of the default view. */
+@Composable
+fun FootnoteToggle(
+    label: String = "How this works",
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    var expanded by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    val reducedMotion = MoneyTheme.reducedMotion
+    val rotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = if (reducedMotion) snap() else MoneyMotion.Snappy,
+        label = "footnoteChevron",
+    )
+    Column(modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .clip(MoneyTheme.shapes.sm)
+                .clickable(role = Role.Button, onClickLabel = if (expanded) "Hide $label" else "Show $label", onClick = { expanded = !expanded })
+                .padding(vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(label, style = MoneyTheme.type.labelRegular, color = MoneyTheme.colors.muted)
+            Icon(MoneyIcons.ChevronDown, null, tint = MoneyTheme.colors.muted, modifier = Modifier.size(14.dp).rotate(rotation))
+        }
+        CollapsibleBody(expanded) { Column(Modifier.padding(top = 4.dp), content = content) }
+    }
 }
 
 /** What a [CollapsibleModuleHeader] shows and hides. */

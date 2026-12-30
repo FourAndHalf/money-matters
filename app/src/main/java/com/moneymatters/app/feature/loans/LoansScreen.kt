@@ -34,6 +34,8 @@ import com.moneymatters.app.ui.components.KeyValueRow
 import com.moneymatters.app.ui.components.ListRow
 import com.moneymatters.app.ui.components.Module
 import com.moneymatters.app.ui.components.ModuleHeader
+import com.moneymatters.app.ui.components.MoneyText
+import com.moneymatters.app.ui.components.displayInr
 import com.moneymatters.app.ui.components.Pill
 import com.moneymatters.app.ui.components.PillStyle
 import com.moneymatters.app.ui.components.ProgressTrack
@@ -90,16 +92,16 @@ internal fun LoansListContent(state: LoansState, onNew: () -> Unit, onOpen: (Str
         ) {
             if (state.rows.isNotEmpty()) item("summary") {
                 Module {
-                    Text("Owed in total", style = MoneyTheme.type.labelUppercase, color = c.muted)
-                    Text(state.totalOutstanding.formatInr(), style = MoneyTheme.type.bodyLg, color = c.ink, modifier = Modifier.padding(top = 4.dp))
-                    Text("EMIs each month: ${state.totalEmi.formatInr()}", style = MoneyTheme.type.bodySm, color = c.muted)
+                    Text("Total owed", style = MoneyTheme.type.bodySm, color = c.muted)
+                    MoneyText(state.totalOutstanding, MoneyTheme.type.metricHero, showPaise = false, modifier = Modifier.padding(top = 6.dp, bottom = 4.dp))
+                    Text("Monthly EMIs: ${state.totalEmi.displayInr()}", style = MoneyTheme.type.bodySm, color = c.muted)
                 }
             }
             item("loans") {
                 Module {
-                    ModuleHeader("Your loans", subtitle = "${state.rows.size} with EMI details", action = { Pill("+ Add", onNew, height = 28.dp) })
+                    ModuleHeader("Loans", action = { Pill("+ Add", onNew, height = 28.dp) })
                     if (state.rows.isEmpty()) Text(
-                        "Add a loan account under Accounts first, then describe its rate and EMI here to see its schedule and interest.",
+                        "Add a loan account in Accounts first.",
                         style = MoneyTheme.type.bodyMd, color = c.muted, modifier = Modifier.padding(top = 8.dp),
                     )
                     state.rows.forEachIndexed { i, r ->
@@ -107,13 +109,13 @@ internal fun LoansListContent(state: LoansState, onNew: () -> Unit, onOpen: (Str
                             title = r.name,
                             subtitle = when {
                                 r.isCleared -> "Paid off"
-                                else -> "${rateLabel(r.rateBps)} · EMI ${r.emi.formatInr()} · next ${r.nextDue?.format(Day)}"
+                                else -> "${rateLabel(r.rateBps)} · EMI ${r.emi.displayInr()} · next ${r.nextDue?.format(Day)}"
                             },
                             divider = i < state.rows.lastIndex,
                             modifier = Modifier.clickable { onOpen(r.accountId) },
                             trailing = {
                                 Column(horizontalAlignment = Alignment.End) {
-                                    Text(r.outstanding.formatInr(), style = MoneyTheme.type.bodyMd, color = c.ink)
+                                    Text(r.outstanding.displayInr(), style = MoneyTheme.type.metricTable, color = c.ink, softWrap = false)
                                     if (r.isOverdue) StatusBadge("EMI overdue", Tone.Negative)
                                 }
                             },
@@ -158,10 +160,10 @@ internal fun LoanDetailContent(
                     ProgressTrack(fraction, Modifier.padding(top = 10.dp))
                     Text("${r.principalRepaid.formatInr()} of ${r.original.formatInr()} repaid", style = MoneyTheme.type.bodySm, color = c.muted)
                     KeyValueRow("EMI", r.emi.formatInr(showPaise = true), modifier = Modifier.padding(top = 8.dp))
-                    KeyValueRow("Interest paid so far", r.interestPaid.formatInr(showPaise = true))
+                    KeyValueRow("Interest paid", r.interestPaid.formatInr(showPaise = true))
                     if (!r.isCleared) {
                         KeyValueRow("Instalments left", "${r.instalmentsLeft}")
-                        KeyValueRow("Interest still to pay", r.interestLeft.formatInr(showPaise = true))
+                        KeyValueRow("Interest remaining", r.interestLeft.formatInr(showPaise = true))
                         KeyValueRow("Last instalment", r.lastDue?.format(Day) ?: "Never at this EMI", divider = false)
                     }
                 }
@@ -198,7 +200,7 @@ internal fun LoanDetailContent(
             }
             if (detail.history.isNotEmpty()) item("history") {
                 Module {
-                    ModuleHeader("Paid through the app")
+                    ModuleHeader("Paid in app")
                     detail.history.forEachIndexed { i, h ->
                         ListRow(
                             title = h.date.format(Day) + if (h.isPrepayment) " · prepayment" else "",
@@ -214,7 +216,7 @@ internal fun LoanDetailContent(
                         Pill("Edit terms", onEdit)
                         Pill("Remove EMI details", onRemove, style = PillStyle.Destructive)
                     }
-                    Text("Removing the details keeps the account and every entry it made.", style = MoneyTheme.type.bodySm, color = c.muted, modifier = Modifier.padding(top = 8.dp))
+                    Text("Account and past entries stay.", style = MoneyTheme.type.bodySm, color = c.muted, modifier = Modifier.padding(top = 8.dp))
                 }
             }
         }
@@ -257,10 +259,9 @@ internal fun LoanFormContent(
                     FormField("Amount borrowed (₹)", form.originalText, { onChange(form.copy(originalText = it)) }, keyboardType = KeyboardType.Decimal, placeholder = "e.g. 5,00,000")
                     Column(Modifier.padding(top = 10.dp)) { FormField("Interest a year (%)", form.rateText, { onChange(form.copy(rateText = it)) }, keyboardType = KeyboardType.Decimal, placeholder = "e.g. 8.5", error = if (form.rateText.isNotBlank() && form.rateBps == null) "Use a rate like 8.5" else null) }
                     Column(Modifier.padding(top = 10.dp)) { FormField("EMI (₹)", form.emiText, { onChange(form.copy(emiText = it)) }, keyboardType = KeyboardType.Decimal, placeholder = "As your bank charges it") }
-                    Column(Modifier.padding(top = 10.dp)) { FormField("Not sure of the EMI? Tenure in months", form.tenureText, { onChange(form.copy(tenureText = it)) }, keyboardType = KeyboardType.Number, placeholder = "e.g. 60") }
+                    Column(Modifier.padding(top = 10.dp)) { FormField("Tenure in months (optional)", form.tenureText, { onChange(form.copy(tenureText = it)) }, keyboardType = KeyboardType.Number, placeholder = "e.g. 60") }
                     form.suggestedEmi?.let { s ->
                         Pill("Use ${s.formatInr()} a month", { onChange(form.copy(emiText = s.toPlainRupees())) }, modifier = Modifier.padding(top = 8.dp))
-                        Text("Worked out from the amount, rate and tenure. Your bank's EMI may differ by a few rupees.", style = MoneyTheme.type.bodySm, color = c.muted, modifier = Modifier.padding(top = 4.dp))
                     }
                     Column(Modifier.padding(top = 10.dp)) { DateField("Next EMI due on", form.firstDue, { onChange(form.copy(firstDue = it)) }) }
                 }
@@ -271,7 +272,6 @@ internal fun LoanFormContent(
                     Row(Modifier.padding(top = 8.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         payFrom.forEach { a -> Pill(a.name, { onChange(form.copy(payFromId = a.id)) }, style = if (form.payFromId == a.id) PillStyle.Primary else PillStyle.Secondary) }
                     }
-                    Text("What you owe always comes from your books. These details give the schedule and split each EMI into principal and interest.", style = MoneyTheme.type.bodySm, color = c.muted, modifier = Modifier.padding(top = 10.dp))
                 }
             }
             if (error != null) item("error") { Text(error, style = MoneyTheme.type.bodyMd, color = c.negative) }

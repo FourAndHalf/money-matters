@@ -81,9 +81,9 @@ class ReconcileScreenTest {
         show(ReconcileScreenState(view, "", emptySet()))
         compose.onNodeWithText("Salary").assertIsDisplayed()
         compose.onNodeWithText("Lunch").assertIsDisplayed()
-        compose.onNodeWithText("Already reconciled: ₹40,000.00").assertIsDisplayed()
-        compose.onNodeWithText("0 of 2 ticked. Untick what the statement doesn't show.").assertIsDisplayed()
-        assertEquals(0, compose.onAllNodesWithText("What explains the difference?").fetchSemanticsNodes().size) // nothing until a statement balance is typed
+        compose.onNodeWithText("Reconciled: ₹40,000.00").assertIsDisplayed()
+        compose.onNodeWithText("0 of 2 ticked").assertIsDisplayed()
+        assertEquals(0, compose.onAllNodesWithText("Difference").fetchSemanticsNodes().size) // nothing until a statement balance is typed
     }
 
     @Test fun `a matching statement shows a tick and enables finishing`() {
@@ -189,11 +189,11 @@ class ReconcileScreenTest {
 
     @Test fun `a card asks for the amount owed`() {
         show(ReconcileScreenState(view.copy(isLiability = true), "", emptySet()))
-        compose.onNodeWithText("Amount owed on the statement (₹)").assertIsDisplayed()
+        compose.onNodeWithText("Statement owed (₹)").assertIsDisplayed()
     }
 
     @Test fun `with nothing waiting the screen says so`() {
         show(ReconcileScreenState(view.copy(lines = emptyList()), "", emptySet()))
-        compose.onNodeWithText("Nothing is waiting to be reconciled.").assertIsDisplayed()
+        compose.onNodeWithText("No unreconciled entries.").assertIsDisplayed()
     }
 }

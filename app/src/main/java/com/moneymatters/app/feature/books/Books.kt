@@ -159,13 +159,13 @@ fun buildBooks(
 
     // ---- Accounts (P08) ----
     val cardsById = snapshot.creditCards.associateBy { it.accountId }
-    /** `Limit ₹1,00,000 · 8% used · statement on the 5th · ` for a card with details, else nothing. */
+    /** `Limit ₹1,00,000 · 8% used · stmt 5th` for a card with details, else nothing. */
     fun cardNote(a: AccountEntity, balance: Long): String {
         val card = cardsById[a.id] ?: return ""
         // Balances are signed by what the account holds, so a liability's owed amount is positive.
         val owed = balance.coerceAtLeast(0)
         val used = (owed * 100 / card.limitPaise)
-        return "Limit ${Paise(card.limitPaise).formatInr()} · $used% used · statement on the ${ordinal(card.statementDay)} · "
+        return "Limit ${Paise(card.limitPaise).formatInr()} · $used% used · stmt ${ordinal(card.statementDay)}"
     }
     fun summaryRow(a: AccountEntity): AccountSummary {
         val count = entryCounts[a.id] ?: 0
@@ -174,8 +174,15 @@ fun buildBooks(
             id = a.id,
             kind = kind,
             name = a.name,
-            subtitle = "${if (a.kind == null && a.type == AccountType.Asset) "Other asset" else kind.label()} · " + cardNote(a, balances[a.id] ?: 0) + (if (count == 0) "no entries yet" else "$count ${if (count == 1) "entry" else "entries"}") +
-                if (a.id in marketByAccount) " · at market" else if ((unpostedByAccount[a.id]?.value ?: 0) > 0) " · with accrued interest" else "",
+            subtitle = run {
+                val group = a.groupTitle()
+                val note = cardNote(a, balances[a.id] ?: 0)
+                val entries = if (count == 0) "No entries" else "$count ${if (count == 1) "entry" else "entries"}"
+                val valuation = if (a.id in marketByAccount) " · market" else if ((unpostedByAccount[a.id]?.value ?: 0) > 0) " · +accrued" else ""
+                // A row doesn't repeat what its group says; only the mixed group names what each one is.
+                val kindPrefix = if (group == NOT_IN_NET_WORTH) "${if (a.kind == null && a.type == AccountType.Asset) "Other asset" else kind.label()} · " else ""
+                if (note.isNotEmpty()) note else kindPrefix + entries + valuation
+            },
             balance = marketByAccount[a.id] ?: (Paise(balances[a.id] ?: 0) + (unpostedByAccount[a.id] ?: Paise.Zero)),
             isLiability = a.type == AccountType.Liability,
             entryCount = count,

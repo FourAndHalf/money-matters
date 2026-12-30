@@ -110,8 +110,8 @@ class ReportsScreenTest {
 
     @Test fun `export offers a CSV of the report and a Beancount of the ledger`() {
         show()
-        compose.onNodeWithText("This report as CSV").assertIsDisplayed()
-        compose.onNodeWithText("Whole ledger as Beancount").assertIsDisplayed()
+        compose.onNodeWithText("CSV").assertIsDisplayed()
+        compose.onNodeWithText("Beancount").assertIsDisplayed()
     }
 
     @Test fun `the range label reads naturally`() {

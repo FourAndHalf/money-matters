@@ -49,7 +49,7 @@ class MonthEndReportModuleTest {
 
     @Test fun `the report says what moved against last month and what each of the four numbers came to`() {
         compose.setContent { MoneyMattersTheme { MonthEndReportModule(report) } }
-        compose.onNodeWithText("₹9,000 (+₹3,000 on last month)").assertIsDisplayed()
+        compose.onNodeWithText("₹9,000 (+₹3,000 vs prev)").assertIsDisplayed()
         compose.onNodeWithText("₹16,000 · 27% of 25%").assertIsDisplayed()
         compose.onNodeWithText("₹26,333.33").assertIsDisplayed()
     }

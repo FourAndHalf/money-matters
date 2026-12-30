@@ -77,7 +77,7 @@ internal fun SipFormContent(
                 Module {
                     Text("Fund", style = MoneyTheme.type.labelUppercase, color = MoneyTheme.colors.muted)
                     if (funds.isEmpty()) {
-                        Text("Buy a mutual fund first, then set up its SIP.", style = MoneyTheme.type.bodyMd, color = MoneyTheme.colors.muted, modifier = Modifier.padding(top = 8.dp))
+                        Text("Buy a mutual fund first.", style = MoneyTheme.type.bodyMd, color = MoneyTheme.colors.muted, modifier = Modifier.padding(top = 8.dp))
                     } else {
                         Row(Modifier.padding(top = 8.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             funds.forEach { f -> Pill(f.name, { onChange(form.copy(holdingId = f.id)) }, style = if (form.holdingId == f.id) PillStyle.Primary else PillStyle.Secondary) }
@@ -100,7 +100,7 @@ internal fun SipFormContent(
                     Row(Modifier.padding(top = 8.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         accounts.forEach { a -> Pill(a.name, { onChange(form.copy(accountId = a.id)) }, style = if (form.accountId == a.id) PillStyle.Primary else PillStyle.Secondary) }
                     }
-                    Text("Each month you confirm the instalment here; the money then waits In Transit until the units are allotted.", style = MoneyTheme.type.bodySm, color = MoneyTheme.colors.muted, modifier = Modifier.padding(top = 10.dp))
+                    Text("Confirmed instalments wait In transit until units allot.", style = MoneyTheme.type.bodySm, color = MoneyTheme.colors.muted, modifier = Modifier.padding(top = 10.dp))
                 }
             }
             if (error != null) item("error") { Text(error, style = MoneyTheme.type.bodyMd, color = MoneyTheme.colors.negative) }
@@ -148,14 +148,14 @@ fun SipDetailScreen(
             if (detail.missedImpact != null && detail.goalLabel != null) {
                 item("impact") {
                     Module {
-                        ModuleHeader("Missed instalments cost your goal", subtitle = "They would have grown to about ${detail.missedImpact.formatInr()} by ${detail.goalLabel}.")
+                        ModuleHeader("Missed goal impact", subtitle = "≈ ${detail.missedImpact.formatInr()} by ${detail.goalLabel}")
                     }
                 }
             }
             if (detail.dues.isNotEmpty()) {
                 item("dues") {
                     Module {
-                        ModuleHeader("Waiting for you", subtitle = "Confirm an instalment once you've paid it")
+                        ModuleHeader("Due")
                         detail.dues.forEachIndexed { i, due ->
                             ListRow(
                                 title = due.dateLabel,
@@ -181,7 +181,7 @@ fun SipDetailScreen(
             }
             item("manage") {
                 Module {
-                    ModuleHeader("Manage", subtitle = "Change the amount or day, or remove the SIP. Instalments already paid stay.")
+                    ModuleHeader("Manage")
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (!row.ended) Pill("Edit SIP", onEdit)
                         Pill("Delete SIP", { confirmDelete = true }, style = PillStyle.Destructive)

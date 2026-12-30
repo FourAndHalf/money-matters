@@ -62,38 +62,38 @@ fun MoreScreen(
         group(
             "Plan ahead",
             listOfNotNull(
-                MoreRow("Your four numbers", "Fixed costs, savings, investments and guilt-free money", MoneyIcons.Checklist) { onOpen(MoreSection.Numbers) }.takeIf { MoreSection.Numbers in available },
-                MoreRow("Recurring entries", "Salary, rent and subscriptions, booked on their dates", MoneyIcons.Refresh) { onOpen(MoreSection.Recurring) }.takeIf { MoreSection.Recurring in available },
-                MoreRow("Loans", "EMIs, interest paid and prepaying", MoneyIcons.Percent) { onOpen(MoreSection.Loans) }.takeIf { MoreSection.Loans in available },
-                MoreRow("Kuri", "Weekly payments, your numbers and fees earned", MoneyIcons.Refresh) { onOpen(MoreSection.Kuri) }.takeIf { MoreSection.Kuri in available },
+                MoreRow("Your four numbers", MoneyIcons.Checklist) { onOpen(MoreSection.Numbers) }.takeIf { MoreSection.Numbers in available },
+                MoreRow("Recurring entries", MoneyIcons.Refresh) { onOpen(MoreSection.Recurring) }.takeIf { MoreSection.Recurring in available },
+                MoreRow("Loans", MoneyIcons.Percent) { onOpen(MoreSection.Loans) }.takeIf { MoreSection.Loans in available },
+                MoreRow("Kuri", MoneyIcons.Refresh) { onOpen(MoreSection.Kuri) }.takeIf { MoreSection.Kuri in available },
             ),
         )
         group(
             "Look back",
             listOfNotNull(
-                MoreRow("Reports", "Income, balance sheet, cash flow and trends", MoneyIcons.Invest) { onOpen(MoreSection.Reports) }.takeIf { MoreSection.Reports in available },
-                MoreRow("Month-end close", "Check a finished month, then lock it", MoneyIcons.Lock, onOpenClose),
-                MoreRow("Audit log", "Every change to your books, before and after", MoneyIcons.Transactions) { onOpen(MoreSection.AuditLog) },
+                MoreRow("Reports", MoneyIcons.Invest) { onOpen(MoreSection.Reports) }.takeIf { MoreSection.Reports in available },
+                MoreRow("Month-end close", MoneyIcons.Lock, onOpenClose),
+                MoreRow("Audit log", MoneyIcons.Transactions) { onOpen(MoreSection.AuditLog) },
             ),
         )
         group(
             "App and data",
             listOf(
-                MoreRow("Settings", "Profile, security, categories, display", MoneyIcons.Settings, onOpenSettings),
-                MoreRow("Backup and export", "An encrypted copy, or a CSV of every posting", MoneyIcons.Bank) { onOpen(MoreSection.Backup) },
+                MoreRow("Settings", MoneyIcons.Settings, onOpenSettings),
+                MoreRow("Backup and export", MoneyIcons.Bank) { onOpen(MoreSection.Backup) },
             ),
         )
     }
 }
 
-private class MoreRow(val title: String, val detail: String, val icon: ImageVector, val onClick: () -> Unit)
+private class MoreRow(val title: String, val icon: ImageVector, val onClick: () -> Unit)
 
 private fun LazyListScope.group(title: String, rows: List<MoreRow>) {
     if (rows.isEmpty()) return
     item(title) {
         Module {
             ModuleHeader(title)
-            rows.forEachIndexed { i, row -> NavRow(row.title, row.onClick, subtitle = row.detail, icon = row.icon, divider = i < rows.lastIndex) }
+            rows.forEachIndexed { i, row -> NavRow(row.title, row.onClick, icon = row.icon, divider = i < rows.lastIndex) }
         }
     }
 }

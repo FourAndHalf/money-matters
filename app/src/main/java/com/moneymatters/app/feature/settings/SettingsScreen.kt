@@ -138,44 +138,44 @@ fun SettingsScreen(viewModel: SettingsViewModel, onClose: () -> Unit, modifier: 
                         ) {
                             item("profile") {
                                 Module {
-                                    SettingsRow("Profile", "Date of birth, month start day, tax regime") { section = SettingsSection.Profile }
-                                    SettingsRow("Security", "Passcode, biometric, timeout", divider = false) { section = SettingsSection.Security }
+                                    SettingsRow("Profile") { section = SettingsSection.Profile }
+                                    SettingsRow("Security", divider = false) { section = SettingsSection.Security }
                                 }
                             }
                             item("accounts") {
                                 Module {
-                                    SettingsRow("Accounts & categories", "Banks, cards, spending and income categories", divider = false) { section = SettingsSection.Accounts }
+                                    SettingsRow("Accounts & categories", divider = false) { section = SettingsSection.Accounts }
                                 }
                             }
                             item("display") {
                                 Module {
                                     ModuleHeader("Display")
-                                    ToggleRow("Accountant mode", "Dr/Cr columns on transaction rows", viewModel.prefs.accountantMode) { viewModel.prefs.accountantMode = it }
+                                    ToggleRow("Accountant mode", "Dr/Cr postings on Transactions", viewModel.prefs.accountantMode) { viewModel.prefs.accountantMode = it }
                                     ToggleRow(
                                         "Compact numbers",
                                         "₹2.4L instead of ₹2,40,000",
                                         viewModel.prefs.numberFormat == NumberFormat.Compact,
                                         divider = false,
-                                    ) { viewModel.prefs.numberFormat = if (it) NumberFormat.Compact else NumberFormat.Full }
+                                    ) { viewModel.setNumberFormat(if (it) NumberFormat.Compact else NumberFormat.Full) }
                                 }
                             }
                             item("accountability") {
                                 Module {
-                                    ModuleHeader("Accountability", subtitle = "Not active until the impact prompt ships (Phase 3)")
-                                    ToggleRow("Decision-tag prompts", "Ask need/want and planned/unplanned on every entry", viewModel.prefs.decisionTagPrompts, divider = false) {
+                                    ModuleHeader("Accountability")
+                                    ToggleRow("Decision-tag prompts", "Need/want & planned tags (Phase 3)", viewModel.prefs.decisionTagPrompts, divider = false) {
                                         viewModel.prefs.decisionTagPrompts = it
                                     }
                                 }
                             }
                             item("runway-prices") {
                                 Module {
-                                    SettingsRow("Runway", "Stress drops and liquidity tiers — coming in Phase 3", clickable = false)
-                                    SettingsRow("Prices", "Sources and addresses are on the Invest tab, under Prices", divider = false, clickable = false)
+                                    SettingsRow("Runway", "Phase 3", clickable = false)
+                                    SettingsRow("Prices", "Under Invest → Prices", divider = false, clickable = false)
                                 }
                             }
                             item("ai") {
                                 Module {
-                                    SettingsRow("AI", "On/off, API key, payload preview — not active until the weekly review ships (Phase 4)", divider = false) {
+                                    SettingsRow("AI", "Phase 4", divider = false) {
                                         section = SettingsSection.Ai
                                     }
                                 }
@@ -184,7 +184,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onClose: () -> Unit, modifier: 
                                 Module {
                                     ToggleRow(
                                         "Notifications",
-                                        "Not active until bill, EMI and SIP reminders ship (Phase 2)",
+                                        "Phase 2",
                                         viewModel.prefs.notificationsEnabled,
                                         divider = false,
                                     ) { viewModel.prefs.notificationsEnabled = it }
@@ -199,7 +199,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onClose: () -> Unit, modifier: 
 }
 
 @Composable
-internal fun SettingsRow(title: String, subtitle: String, divider: Boolean = true, clickable: Boolean = true, onClick: () -> Unit = {}) {
+internal fun SettingsRow(title: String, subtitle: String? = null, divider: Boolean = true, clickable: Boolean = true, onClick: () -> Unit = {}) {
     if (clickable) NavRow(title, onClick, subtitle = subtitle, divider = divider) else ListRow(title = title, subtitle = subtitle, divider = divider)
 }
 
@@ -296,7 +296,7 @@ private fun AiSettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
     var payloadPreview by remember { mutableStateOf(viewModel.ai.payloadPreview) }
     SettingsSubScreen("AI", onBack) {
         Module {
-            ModuleHeader("AI", subtitle = "Not active until the weekly review (P19, Phase 4) ships")
+            ModuleHeader("AI")
             ToggleRow("Enabled", "Turn on once the weekly review exists", enabled) { enabled = it; viewModel.ai.enabled = it }
             FormField(
                 "API key",

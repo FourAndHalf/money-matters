@@ -182,7 +182,7 @@ class InvestStateTest {
         assertEquals(5_500.rupees, atMarket.home.netWorth)
         val row = atMarket.accounts.groups.flatMap { it.items }.single { it.name == "Infosys (INFY)" }
         assertEquals(1_500.rupees, row.balance)
-        assertTrue(row.subtitle, row.subtitle.endsWith("at market"))
+        assertTrue(row.subtitle, row.subtitle.endsWith("market"))
         // The ledger itself still holds cost; only the displayed totals use market value.
         assertEquals(1_000.rupees, runBlocking { ledger.accountBalance(ledgerSnapshot.accounts.single { it.name == "Infosys (INFY)" }.id) })
     }
@@ -289,7 +289,7 @@ class InvestStateTest {
         val books = buildBooks(runBlocking { ledger.snapshot().first() }, today, zone = ZoneOffset.UTC, invest = runBlocking { invest.snapshot().first() })
         val accrued = s.depositDetails.values.sumOf { it.accruedInterest.value }
         assertEquals(2_00_000.rupees + Paise(accrued), books.accounts.netWorth)
-        assertTrue(books.accounts.groups.flatMap { it.items }.single { it.name == "Soon FD" }.subtitle.endsWith("with accrued interest"))
+        assertTrue(books.accounts.groups.flatMap { it.items }.single { it.name == "Soon FD" }.subtitle.endsWith("+accrued"))
     }
 
     @Test fun `a closed deposit leaves the list but keeps its detail`() {

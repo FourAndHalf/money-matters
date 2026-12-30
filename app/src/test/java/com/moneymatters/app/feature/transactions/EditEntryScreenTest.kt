@@ -61,7 +61,7 @@ class EditEntryScreenTest {
 
     @Test fun `a complex entry explains why its amounts are fixed`() {
         compose.setContent { MoneyMattersTheme { EditEntryScreen(form(false), "That date is in a closed month", false, {}, {}, {}) } }
-        compose.onNodeWithText("The amounts and accounts of this entry can't be changed here. To change them, reverse it once it is reconciled, then enter it again.").assertIsDisplayed()
+        compose.onNodeWithText("Amounts and accounts are fixed; reverse once reconciled to change.").assertIsDisplayed()
         compose.onNodeWithText("That date is in a closed month").assertIsDisplayed()
     }
 

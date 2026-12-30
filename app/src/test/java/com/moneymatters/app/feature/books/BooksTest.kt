@@ -92,7 +92,7 @@ class BooksTest {
         val bankRow = b.accounts.groups.flatMap { it.items }.single { it.id == bank }
         assertEquals(1_21_514.rupees, bankRow.balance) // 50,000 + 72,000 − 486; the ₹1,200 draft doesn't count
         assertEquals(repo.accountBalance(bank), bankRow.balance)
-        assertEquals("Bank account · 4 entries", bankRow.subtitle)
+        assertEquals("4 entries", bankRow.subtitle)
         val cardRow = b.accounts.groups.flatMap { it.items }.single { it.id == card }
         assertEquals(Paise.Zero, cardRow.balance)
         assertEquals(listOf("Bank & cash", "Credit cards"), b.accounts.groups.map { it.title })

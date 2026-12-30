@@ -93,7 +93,7 @@ fun PricesScreen(
             }
             item("sources") {
                 Module {
-                    ModuleHeader("Sources", subtitle = "The day's official files, fetched every evening and morning")
+                    ModuleHeader("Sources")
                     state.sources.forEachIndexed { i, s ->
                         ListRow(
                             title = s.name,
@@ -107,7 +107,7 @@ fun PricesScreen(
             if (state.rows.isNotEmpty()) {
                 item("prices") {
                     Module {
-                        ModuleHeader("Latest prices", subtitle = "Tap a price to enter one by hand")
+                        ModuleHeader("Latest prices", subtitle = "Tap to set manually")
                         state.rows.forEachIndexed { i, row ->
                             ListRow(
                                 title = row.name,
@@ -128,7 +128,7 @@ fun PricesScreen(
             if (state.log.isNotEmpty()) {
                 item("log") {
                     Module {
-                        ModuleHeader("Download log", subtitle = "Every attempt, so a failure is never hidden behind an old price")
+                        ModuleHeader("Download log")
                         state.log.forEachIndexed { i, entry ->
                             ListRow(
                                 title = "${entry.source} · ${entry.whenLabel}",
@@ -142,7 +142,7 @@ fun PricesScreen(
             }
             item("addresses") {
                 Module {
-                    ModuleHeader("Source addresses", subtitle = "Files like these do move; change the address here if a download keeps failing")
+                    ModuleHeader("Source addresses")
                     if (!editing) {
                         Pill("Change addresses", { editing = true })
                     } else {
