@@ -95,6 +95,7 @@ import com.moneymatters.app.feature.reports.ReportsViewModel
 import com.moneymatters.app.feature.settings.MoreScreen
 import com.moneymatters.app.feature.settings.MoreSection
 import com.moneymatters.app.feature.settings.MoreSectionScreen
+import com.moneymatters.app.feature.settings.NumberFormat
 import com.moneymatters.app.feature.settings.SettingsScreen
 import com.moneymatters.app.feature.settings.SettingsViewModel
 import com.moneymatters.app.feature.transactions.EditEntryScreen
@@ -114,6 +115,7 @@ import com.moneymatters.app.ui.components.SharedRoute
 import com.moneymatters.app.ui.components.ToastHost
 import com.moneymatters.app.ui.components.ToastState
 import com.moneymatters.app.ui.icons.MoneyIcons
+import com.moneymatters.app.ui.theme.LocalCompactNumbers
 import com.moneymatters.app.ui.theme.MoneyMotion
 import com.moneymatters.app.ui.theme.MoneyTheme
 import java.time.LocalDate
@@ -214,6 +216,7 @@ fun MoneyMattersApp(books: BooksState, quickAdd: QuickAddViewModel, quickAddPref
     val toast = remember { ToastState() }
     var fabCenter by remember { mutableStateOf(Offset.Unspecified) }
 
+    CompositionLocalProvider(LocalCompactNumbers provides (MoneyTheme.compactNumbers || settings.prefs.numberFormat == NumberFormat.Compact)) {
     Box(
         Modifier
             .fillMaxSize()
@@ -778,6 +781,7 @@ fun MoneyMattersApp(books: BooksState, quickAdd: QuickAddViewModel, quickAddPref
         }
 
         ToastHost(toast, Modifier.align(Alignment.TopCenter))
+    }
     }
 }
 

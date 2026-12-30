@@ -59,6 +59,10 @@ class NetWorthCardRendererTest {
         assertFalse(render(oneRow).sameAs(render(oneRow, hidden = true)))
     }
 
+    @Test fun `compact numbers change the picture`() {
+        assertFalse(NetWorthCardRenderer.render(context, twoRows, snapshot, false, compact = true).sameAs(NetWorthCardRenderer.render(context, twoRows, snapshot, false, compact = false)))
+    }
+
     @Test fun `different totals draw different bars`() {
         val skewed = snapshot.copy(assets = Paise(10_000_00), liabilities = Paise(90_000_00))
         assertFalse(render(twoRows).sameAs(render(twoRows, snap = skewed)))

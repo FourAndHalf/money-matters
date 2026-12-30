@@ -21,6 +21,8 @@ import androidx.test.core.app.ApplicationProvider
 import com.moneymatters.app.core.close.CloseRepository
 import com.moneymatters.app.core.invest.CapitalGainsRules
 import com.moneymatters.app.core.invest.InvestRepository
+import com.moneymatters.app.core.money.formatInr
+import com.moneymatters.app.core.money.formatInrCompact
 import com.moneymatters.app.core.ledger.AccountEntity
 import com.moneymatters.app.core.ledger.AccountKind
 import com.moneymatters.app.core.ledger.AccountType
@@ -101,6 +103,23 @@ class MoneyMattersAppNavigationTest {
         }
         compose.onAllNodesWithText("View all")[0].performClick()
         compose.onNodeWithText("Net worth").assertIsDisplayed()
+    }
+
+    @Test fun `switching to compact numbers shortens the figures at once, and back`() {
+        val settings = settingsModel()
+        val netWorth = SampleBooks.state.accounts.netWorth
+        org.junit.Assert.assertTrue(netWorth.value >= 1_00_000_00L)
+        compose.setContent {
+            MoneyMattersTheme { MoneyMattersApp(SampleBooks.state, quickAddModel(), quickAddPrefs(), settings, investModel(), closeModel()) }
+        }
+        compose.onAllNodesWithText("View all")[0].performClick()
+        compose.onNodeWithText(netWorth.formatInr()).assertIsDisplayed()
+        settings.prefs.numberFormat = com.moneymatters.app.feature.settings.NumberFormat.Compact
+        compose.waitForIdle()
+        compose.onNodeWithText(netWorth.formatInrCompact()).assertIsDisplayed()
+        settings.prefs.numberFormat = com.moneymatters.app.feature.settings.NumberFormat.Full
+        compose.waitForIdle()
+        compose.onNodeWithText(netWorth.formatInr()).assertIsDisplayed()
     }
 
     @Test fun `tapping an account opens its ledger and back returns to the tab bar`() {

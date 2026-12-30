@@ -68,14 +68,14 @@ fun CloseScreen(
                 if (state.backlog > 1) {
                     item("backlog") {
                         Module {
-                            ModuleHeader("${state.backlog} months are still open", subtitle = "Instead of closing each one, give your real balances for one date and lock everything before it together")
+                            ModuleHeader("${state.backlog} open months", subtitle = "Lock prior months from one cutoff date")
                             Pill("Start clean from a date", onCleanStart, style = PillStyle.Primary)
                         }
                     }
                 }
                 item("checklist") {
                     Module {
-                        ModuleHeader("Checklist", subtitle = "Everything must pass before ${period.label} can close")
+                        ModuleHeader("Checklist")
                         state.items.forEachIndexed { i, item ->
                             ListRow(
                                 title = item.title,
@@ -104,7 +104,7 @@ fun CloseScreen(
                     item("balances") {
                         val settled = rememberSettled()
                         Module {
-                            ModuleHeader("Balances at month end", subtitle = "Check matches the entries with your statement. Confirm takes your word for it.")
+                            ModuleHeader("Balances at month end")
                             state.balances.forEachIndexed { i, row ->
                                 ListRow(
                                     title = row.line.name,
@@ -127,7 +127,7 @@ fun CloseScreen(
                 }
                 item("close") {
                     Module {
-                        ModuleHeader("Close ${period.label}", subtitle = "Irreversible. Entries lock and the month joins the hash chain. Type ${period.label} to confirm.")
+                        ModuleHeader("Close ${period.label}", subtitle = "Irreversible · type ${period.label} to lock")
                         FormField("Month name", typedName, onTypedName, placeholder = period.label, testTag = "close-name")
                         error?.let { StatusBadge(it, Tone.Negative, modifier = Modifier.padding(top = 10.dp), height = 24.dp) }
                         Row(Modifier.padding(top = 12.dp)) {
@@ -140,7 +140,7 @@ fun CloseScreen(
             if (state.history.isNotEmpty()) {
                 item("history") {
                     Module {
-                        ModuleHeader("Closed months", subtitle = "Each hash covers the month's entries and the one before it")
+                        ModuleHeader("Closed months")
                         state.history.forEachIndexed { i, row ->
                             ListRow(
                                 title = row.label,

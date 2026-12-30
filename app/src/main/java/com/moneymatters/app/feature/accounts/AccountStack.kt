@@ -37,6 +37,7 @@ import com.moneymatters.app.ui.components.Module
 import com.moneymatters.app.ui.components.ModuleHeader
 import com.moneymatters.app.ui.components.Pill
 import com.moneymatters.app.ui.components.StackDots
+import com.moneymatters.app.ui.components.displayInr
 import com.moneymatters.app.ui.components.riseIn
 import com.moneymatters.app.ui.theme.MoneyMotion
 import com.moneymatters.app.ui.theme.MoneyTheme
@@ -108,7 +109,7 @@ fun AccountStack(accountList: List<AccountSummary>, onOpenAccount: (accountId: S
                 name = account.name,
                 amountLabel = account.amountLabel(),
                 amount = account.balance,
-                footLeft = account.cardLimit?.let { "Limit ${it.formatInr()}" } ?: if (account.entryCount == 0) "No entries yet" else "${account.entryCount} ${if (account.entryCount == 1) "entry" else "entries"}",
+                footLeft = account.cardLimit?.let { "Limit ${it.displayInr()}" } ?: if (account.entryCount == 0) "No entries" else "${account.entryCount} ${if (account.entryCount == 1) "entry" else "entries"}",
                 footRight = util?.let { "${(it * 100).toInt()}% used" } ?: "",
                 glyph = account.kind.glyph(),
                 pinned = account.isPinned,
@@ -142,17 +143,17 @@ fun AccountStack(accountList: List<AccountSummary>, onOpenAccount: (accountId: S
 @Composable
 private fun CardPanel(account: AccountSummary, onEditCard: () -> Unit) {
     val util = account.utilisation()
-    ModuleHeader(account.name, subtitle = account.kind.label(), action = { Pill(if (account.cardLimit == null) "Add limit" else "Edit card", onEditCard) })
+    ModuleHeader(account.name, action = { Pill(if (account.cardLimit == null) "Add limit" else "Edit card", onEditCard) })
     if (util != null && account.cardLimit != null) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Gauge(util, "of ${account.cardLimit.formatInr()}")
+            Gauge(util, "of ${account.cardLimit.displayInr()}")
             Column(Modifier.weight(1f)) {
-                KeyValueRow("Available", (account.cardLimit - account.balance).coerceAtLeast(Paise.Zero).formatInr(), divider = account.statementDay != null)
-                account.statementDay?.let { KeyValueRow("Statement", "${ordinal(it)} of the month", divider = false) }
+                KeyValueRow("Available", (account.cardLimit - account.balance).coerceAtLeast(Paise.Zero).displayInr(), divider = account.statementDay != null)
+                account.statementDay?.let { KeyValueRow("Statement", "${ordinal(it)} monthly", divider = false) }
             }
         }
     } else {
-        Text("Add its limit to see how much is left.", style = MoneyTheme.type.bodyMd, color = MoneyTheme.colors.muted)
+        Text("No credit limit set.", style = MoneyTheme.type.bodyMd, color = MoneyTheme.colors.muted)
     }
 }
 

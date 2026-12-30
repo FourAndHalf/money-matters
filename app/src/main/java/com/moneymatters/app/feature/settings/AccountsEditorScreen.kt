@@ -199,7 +199,7 @@ private fun AddForm(side: EditorSide, viewModel: SettingsViewModel, onAdded: () 
             placeholder = if (!isCategory) "e.g. Gold" else if (isIncome) "e.g. Freelance" else "e.g. Groceries",
         )
         if (!isCategory) Text(
-            "Something you own that isn't a bank account, like gold or EPF. Add deposits, stocks and funds on the Invest tab.",
+            "Non-bank assets (e.g. gold, EPF). Add FDs, stocks & funds in Invest.",
             style = MoneyTheme.type.bodySm, color = MoneyTheme.colors.muted, modifier = Modifier.padding(top = 8.dp),
         )
         Pill("Add", ::add, style = PillStyle.Primary, modifier = Modifier.padding(top = 12.dp))
@@ -286,21 +286,21 @@ private fun AssetOptions(account: AccountEntity, viewModel: SettingsViewModel, i
     if (!isKept && (account.kind == null || account.kind in PLAIN_KINDS)) {
         Options(
             if (account.kind == null) "Do you pay from it?" else "What it is",
-            if (account.kind == null) "Then say what it is, and Quick Add offers it." else "A broker account holds money waiting to be invested. It has no card, and what you move there counts as savings, past transfers too.",
+            if (account.kind == null) "Say what it is, and Quick Add offers it." else "Broker transfers count as savings.",
         ) {
             Choice("Bank account", account.kind == AccountKind.Bank) { viewModel.setKind(account.id, AccountKind.Bank) }
             Choice("Cash", account.kind == AccountKind.Cash) { viewModel.setKind(account.id, AccountKind.Cash) }
             Choice("Broker account", account.kind == AccountKind.Broker) { viewModel.setKind(account.id, AccountKind.Broker) }
         }
     }
-    if (!isKept) Options("Money moved here counts as", "Automatic is ${effectiveCountsAs(account.copy(countsAs = null)).label().lowercase()} for this account. This is for your four numbers only.") {
+    if (!isKept) Options("Money moved here counts as", "Default: ${effectiveCountsAs(account.copy(countsAs = null)).label()}") {
         Choice("Automatic", account.countsAs == null) { viewModel.setCountsAs(account.id, null) }
         CountsAs.entries.forEach { r -> Choice(r.label(), account.countsAs == r) { viewModel.setCountsAs(account.id, r) } }
     }
     SwitchRow("Count in net worth", account.inNetWorth) { viewModel.setInNetWorth(account.id, !account.inNetWorth) }
     Options(
         "Liquidity",
-        "Automatic is ${effectiveTier(account.copy(liquidityTier = null))?.label()} for this kind of account. Cash is spendable now, Deposits can be broken, Markets can be sold, Locked can't be reached soon (like EPF).",
+        "Default: ${effectiveTier(account.copy(liquidityTier = null))?.label()}",
     ) {
         Choice("Automatic", account.liquidityTier == null) { viewModel.setLiquidityTier(account.id, null) }
         LiquidityTier.entries.forEach { t -> Choice(t.label(), account.liquidityTier == t) { viewModel.setLiquidityTier(account.id, t) } }
@@ -334,10 +334,10 @@ private fun Choice(label: String, selected: Boolean, onSelect: () -> Unit) =
 @Composable
 internal fun MoneySitsModule(map: com.moneymatters.app.core.ledger.MoneyMap) {
     Module {
-        ModuleHeader("Where your money sits", subtitle = "At book value")
+        ModuleHeader("Liquidity & goals", subtitle = "Book value")
         LiquidityTier.entries.forEachIndexed { i, t -> KeyValueRow(t.label(), (map.byTier[t] ?: com.moneymatters.app.core.money.Paise.Zero).formatInr(), divider = i < LiquidityTier.entries.lastIndex) }
         Text("Towards goals", style = MoneyTheme.type.labelUppercase, color = MoneyTheme.colors.muted, modifier = Modifier.padding(top = 14.dp))
         AccountGoal.entries.forEach { g -> KeyValueRow(g.label(), (map.byGoal[g] ?: com.moneymatters.app.core.money.Paise.Zero).formatInr()) }
-        KeyValueRow("Not counted towards a goal", map.unassigned.formatInr(), divider = false)
+        KeyValueRow("Unassigned", map.unassigned.formatInr(), divider = false)
     }
 }

@@ -72,6 +72,7 @@ import com.moneymatters.app.feature.loans.LoansViewModel
 import com.moneymatters.app.feature.recurring.RecurringViewModel
 import com.moneymatters.app.feature.reports.ReportsViewModel
 import com.moneymatters.app.feature.settings.AiSettingsStore
+import com.moneymatters.app.feature.settings.NumberFormat
 import com.moneymatters.app.feature.settings.SettingsPrefs
 import com.moneymatters.app.feature.settings.SettingsViewModel
 import com.moneymatters.app.ui.MoneyMattersApp
@@ -251,7 +252,7 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
-            MoneyMattersTheme {
+            MoneyMattersTheme(compactNumbers = settingsModel.prefs.numberFormat == NumberFormat.Compact) {
                 var setupComplete by remember { mutableStateOf(profiles.isSetupComplete()) }
                 val biometric = remember { BiometricUnlock(this) }
                 val useBiometric = remember(appLock.lockCount) { passcodes.isBiometricEnabled() && biometric.isAvailable() }

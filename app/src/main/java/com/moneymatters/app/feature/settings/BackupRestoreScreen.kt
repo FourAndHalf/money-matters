@@ -67,7 +67,7 @@ fun BackupRestoreScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
         LazyColumn(contentPadding = PaddingValues(start = margin, top = MoneyTheme.spacing.sm, end = margin, bottom = 24.dp)) {
             item("backup") {
                 Module {
-                    ModuleHeader("Backup", subtitle = "A copy of the encrypted database file")
+                    ModuleHeader("Backup", subtitle = "Encrypted database")
                     Pill("Save a backup", onClick = { backupLauncher.launch("money-matters-backup.db") }, style = PillStyle.Primary)
                 }
             }
@@ -75,14 +75,14 @@ fun BackupRestoreScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
                 Module(modifier = Modifier.padding(top = MoneyTheme.spacing.gutter)) {
                     ModuleHeader(
                         "Restore",
-                        subtitle = "Only works with a backup from this device — the decryption key lives in this device's secure storage",
+                        subtitle = "From this device only",
                     )
                     Pill("Choose a backup file", onClick = { restoreLauncher.launch(arrayOf("*/*")) }, style = PillStyle.Destructive)
                 }
             }
             item("export") {
                 Module(modifier = Modifier.padding(top = MoneyTheme.spacing.gutter)) {
-                    ModuleHeader("Export", subtitle = "A CSV of every posting")
+                    ModuleHeader("Export", subtitle = "All postings (CSV)")
                     Pill("Export as CSV", onClick = { exportLauncher.launch("money-matters-export.csv") })
                 }
             }
@@ -102,7 +102,7 @@ private fun RestoreConfirmDialog(onDismiss: () -> Unit, onConfirm: () -> Unit) {
     var typed by remember { mutableStateOf("") }
     ConfirmDialog(
         title = "Replace the current ledger?",
-        text = "This overwrites every account and transaction with the chosen backup, then restarts the app. Type RESTORE to confirm.",
+        text = "Overwrites every account and transaction with the chosen backup, then restarts the app. Type RESTORE to confirm.",
         confirmLabel = "Restore and restart",
         onConfirm = onConfirm,
         onDismiss = onDismiss,

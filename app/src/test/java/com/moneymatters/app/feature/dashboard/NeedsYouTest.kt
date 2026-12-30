@@ -51,9 +51,9 @@ class NeedsYouTest {
             listOf(NeedsYouTarget.Loan("late"), NeedsYouTarget.Loan("soon"), NeedsYouTarget.Sip("s"), NeedsYouTarget.Numbers, NeedsYouTarget.Uncategorized, NeedsYouTarget.Drafts, NeedsYouTarget.Close),
             items.map { it.target },
         )
-        assertEquals("₹9,500 was due 3 days ago", items[0].detail)
+        assertEquals("₹9,500 · due 3 days ago", items[0].detail)
         assertEquals("Tomorrow", items[1].badge)
-        assertEquals("₹1,200 more than ₹25,000", items[3].detail)
+        assertEquals("₹1,200 over ₹25,000", items[3].detail)
     }
 
     @Test fun `an EMI shows from five days ahead, and never once the loan is cleared`() {

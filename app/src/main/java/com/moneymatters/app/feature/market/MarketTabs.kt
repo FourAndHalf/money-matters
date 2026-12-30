@@ -28,6 +28,7 @@ import com.moneymatters.app.core.market.StockMetrics
 import com.moneymatters.app.core.market.decodeConditions
 import com.moneymatters.app.core.market.runScreen
 import com.moneymatters.app.ui.components.FormField
+import com.moneymatters.app.ui.components.FootnoteToggle
 import com.moneymatters.app.ui.components.InnerPanel
 import com.moneymatters.app.ui.components.KeyValueRow
 import com.moneymatters.app.ui.components.ListRow
@@ -67,7 +68,7 @@ internal fun LazyListScope.watchlistItems(vm: MarketViewModel) {
         var query by remember { mutableStateOf("") }
         val q = query.trim()
         Module {
-            ModuleHeader("Watchlist", subtitle = "Stocks you follow but may not own")
+            ModuleHeader("Watchlist")
             SearchField(query, { query = it }, placeholder = "Find a stock by symbol or name")
             Column(Modifier.padding(top = 8.dp)) {
                 if (q.length >= 2) {
@@ -81,7 +82,7 @@ internal fun LazyListScope.watchlistItems(vm: MarketViewModel) {
                 } else {
                     val watched = vm.watch
                     if (watched.isEmpty()) Text(
-                        "Nothing here yet. Search for a stock and tap it to see its scorecard, then add it to your watchlist.",
+                        "Nothing here yet. Search for a stock to add it.",
                         style = MoneyTheme.type.bodyMd, color = c.muted, modifier = Modifier.padding(top = 4.dp),
                     )
                     watched.forEachIndexed { i, w ->
@@ -180,9 +181,15 @@ internal fun LazyListScope.moodItems(vm: MarketViewModel) {
                 ProgressTrack((score / 100).toFloat(), Modifier.padding(vertical = 10.dp))
                 Text(zone.meaning, style = MoneyTheme.type.bodyMd, color = c.ink)
                 Text(
-                    "Built from ${mood.factors.count { it.score != null }} of 6 factors. Each is compared with its own last 45 trading days and the results are averaged equally. It is a short-term gauge of how today compares with the recent past, not a forecast.",
+                    "Built from ${mood.factors.count { it.score != null }} of 6 factors.",
                     style = MoneyTheme.type.bodySm, color = c.muted, modifier = Modifier.padding(top = 8.dp),
                 )
+                FootnoteToggle("Methodology", Modifier.padding(top = 4.dp)) {
+                    Text(
+                        "Each factor is compared with its own last 45 trading days and the results are averaged equally. It is a short-term gauge of how today compares with the recent past, not a forecast.",
+                        style = MoneyTheme.type.bodySm, color = c.muted,
+                    )
+                }
             }
         }
     }
@@ -210,7 +217,7 @@ internal fun LazyListScope.alertItems(vm: MarketViewModel) {
     item("events") {
         val c = MoneyTheme.colors
         Module {
-            ModuleHeader("Fired alerts", subtitle = "Checked after each price download")
+            ModuleHeader("Fired alerts")
             if (vm.events.isEmpty()) Text("Nothing has fired yet.", style = MoneyTheme.type.bodyMd, color = c.muted)
             vm.events.take(30).forEachIndexed { i, e ->
                 ListRow(e.message, subtitle = dayLabel(java.time.LocalDate.parse(e.priceDate)), divider = i < minOf(vm.events.size, 30) - 1,
@@ -222,8 +229,8 @@ internal fun LazyListScope.alertItems(vm: MarketViewModel) {
     item("rules") {
         val c = MoneyTheme.colors
         Module {
-            ModuleHeader("Your alert rules", subtitle = "Add one from a stock's page")
-            if (vm.rules.isEmpty()) Text("No rules yet. Open a stock, then choose an alert.", style = MoneyTheme.type.bodyMd, color = c.muted)
+            ModuleHeader("Your alert rules")
+            if (vm.rules.isEmpty()) Text("No rules yet. Open a stock to add one.", style = MoneyTheme.type.bodyMd, color = c.muted)
             vm.rules.forEachIndexed { i, r ->
                 ListRow(
                     r.symbol, subtitle = r.kind.label + (r.threshold?.let { " " + trim(it) } ?: ""), divider = i < vm.rules.lastIndex,
@@ -245,17 +252,19 @@ internal fun LazyListScope.portfolioItems(vm: MarketViewModel) {
         val c = MoneyTheme.colors
         val p = vm.portfolio
         Module {
-            ModuleHeader("Portfolio checks", subtitle = "Spread and red flags across what you hold")
-            if (p == null) Text("Add investments in the Invest tab to see how spread out they are.", style = MoneyTheme.type.bodyMd, color = c.muted)
+            ModuleHeader("Portfolio checks")
+            if (p == null) Text("Add investments in the Invest tab to see spread.", style = MoneyTheme.type.bodyMd, color = c.muted)
             else {
                 KeyValueRow("Spread score", "${p.spreadScore ?: 0} / 100")
                 KeyValueRow("Largest holding", "${trim(p.topHoldingPct)}%")
                 KeyValueRow("Top three holdings", "${trim(p.topThreePct)}%")
                 KeyValueRow("Holdings with flags", "${p.flaggedCount} (${trim(p.flaggedPct)}% of value)", divider = false)
-                Text(
-                    "The spread score is 100 when value is shared evenly over ten or more holdings and 0 when it is all in one. It is our own measure, not Tickertape's. Funds carry no price flags here because only stock prices are stored.",
-                    style = MoneyTheme.type.bodySm, color = c.muted, modifier = Modifier.padding(top = 8.dp),
-                )
+                FootnoteToggle("Methodology", Modifier.padding(top = 4.dp)) {
+                    Text(
+                        "The spread score is 100 when value is shared evenly over ten or more holdings and 0 when it is all in one. It is our own measure, not Tickertape's. Funds carry no price flags here because only stock prices are stored.",
+                        style = MoneyTheme.type.bodySm, color = c.muted,
+                    )
+                }
             }
         }
     }

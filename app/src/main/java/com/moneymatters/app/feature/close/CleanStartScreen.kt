@@ -34,6 +34,7 @@ import com.moneymatters.app.core.invest.formatUnits
 import com.moneymatters.app.core.money.formatInr
 import com.moneymatters.app.ui.components.DetailTopBar
 import com.moneymatters.app.ui.components.FormField
+import com.moneymatters.app.ui.components.FootnoteToggle
 import com.moneymatters.app.ui.components.KeyValueRow
 import com.moneymatters.app.ui.components.Module
 import com.moneymatters.app.ui.components.ModuleHeader
@@ -92,16 +93,16 @@ internal fun CleanStartContent(
             val entries = preview.lines.associate { it.accountId to readEntry(it, figures[it.accountId].orEmpty()) }
             item("date") {
                 Module {
-                    ModuleHeader("Which day do you have figures for?", subtitle = "Pick a month end. Your balances on that day become the starting point.")
+                    ModuleHeader("Cutoff date")
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         state.cutoffs.forEach { p -> Pill(p.end.format(DayMonthYear), { onChoose(p) }, style = if (p == cutoff) PillStyle.Primary else PillStyle.Secondary, modifier = Modifier.semantics { selected = p == cutoff }) }
                     }
                 }
             }
             val groups = listOf(
-                Triple("Accounts", "What each really held at the end of that day", preview.lines.filterIsInstance<CleanStartLine.Balance>()),
-                Triple("Fixed deposits", "Their full value that day. The gap is booked as interest.", preview.lines.filterIsInstance<CleanStartLine.Deposit>()),
-                Triple("Stocks, funds and bonds", "Only the number of units. Prices don't matter here.", preview.lines.filterIsInstance<CleanStartLine.Holding>()),
+                Triple("Accounts", null, preview.lines.filterIsInstance<CleanStartLine.Balance>()),
+                Triple("Fixed deposits", "Includes accrued interest", preview.lines.filterIsInstance<CleanStartLine.Deposit>()),
+                Triple("Stocks, funds and bonds", "Units only", preview.lines.filterIsInstance<CleanStartLine.Holding>()),
             ).filter { it.third.isNotEmpty() }
             groups.forEach { (title, subtitle, lines) ->
                 item(title) {
@@ -119,22 +120,24 @@ internal fun CleanStartContent(
             }
             item("what") {
                 Module {
-                    ModuleHeader("What happens", subtitle = "Everything stays visible in your books and reports")
+                    ModuleHeader("What happens")
                     KeyValueRow("Entries that lock", preview.entries.toString())
                     KeyValueRow("Accounts set to your figure", entries.values.count { it is CleanStartEntry.Same || it is CleanStartEntry.Differs }.toString())
                     KeyValueRow("Accounts kept as they are", entries.values.count { it is CleanStartEntry.Kept }.toString())
                     if (preview.uncategorized > 0) KeyValueRow("Stay without a category", preview.uncategorized.toString())
-                    Text(
-                        "Differences in accounts go against your opening balance, so they don't count as income or spending. Locked entries can't be edited or deleted, and are marked as not checked against statements.",
-                        style = MoneyTheme.type.bodySm, color = MoneyTheme.colors.muted, modifier = Modifier.padding(top = 10.dp),
-                    )
+                    FootnoteToggle("Details", Modifier.padding(top = 6.dp)) {
+                        Text(
+                            "Differences in accounts go against your opening balance, so they don't count as income or spending. Locked entries can't be edited or deleted, and are marked as not checked against statements.",
+                            style = MoneyTheme.type.bodySm, color = MoneyTheme.colors.muted,
+                        )
+                    }
                 }
             }
             item("confirm") {
                 Module {
                     ModuleHeader(
                         "Lock everything up to ${cutoff.end.format(DayMonthYear)}",
-                        subtitle = "This can't be undone, so take a backup first. Type ${cutoff.label} to confirm.",
+                        subtitle = "Irreversible · type ${cutoff.label} to confirm",
                         action = { Pill("Back up", onBackup, height = 28.dp) },
                     )
                     FormField("Month name", typedName, onTypedName, placeholder = cutoff.label, testTag = "clean-start-name")

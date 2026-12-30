@@ -102,14 +102,14 @@ class TransactionViewsScreenTest {
     @Test fun `the list is still the default view`() {
         show()
         compose.onNodeWithText("Swiggy").assertIsDisplayed()
-        assertEquals(0, compose.onAllNodesWithText("Tap a day to see its entries.").fetchSemanticsNodes().size)
+        assertEquals(0, compose.onAllNodesWithText("Select a day").fetchSemanticsNodes().size)
     }
 
     @Test fun `the calendar shows the month with each day's net, and a tapped day lists its entries`() {
         show()
         compose.onNodeWithText("Calendar").performClick()
         compose.onNodeWithText("October 2026").assertIsDisplayed()
-        compose.onNodeWithText("Tap a day to see its entries.").assertIsDisplayed()
+        compose.onNodeWithText("Select a day").assertIsDisplayed()
         compose.onNodeWithContentDescription("12, net ₹70,800", substring = true).performClick()
         compose.onNodeWithText("Salary").assertIsDisplayed()
         compose.onNodeWithText("Dinner").assertIsDisplayed()

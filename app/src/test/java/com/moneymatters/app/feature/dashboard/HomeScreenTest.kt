@@ -54,9 +54,9 @@ class HomeScreenTest {
 
     @Test fun `with pay to measure against, Home leads with the guilt-free money left`() {
         show(SampleBooks.state.home, numbers = numbersState(monthNumbers(100_000, 48_000, 8_000, 5_000, 16_500)))
-        compose.onNodeWithText("Guilt-free money left").assertIsDisplayed()
+        compose.onNodeWithText("Guilt-free left").assertIsDisplayed()
         compose.onNodeWithText("₹8,500").assertIsDisplayed()
-        compose.onNodeWithText("₹13,000 put away this month").performClick()
+        compose.onNodeWithText("₹13,000 put away").performClick()
         assertEquals("numbers", opened)
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/home_numbers_light.png")
     }
@@ -105,8 +105,8 @@ class HomeScreenTest {
 
     @Test fun `an empty ledger says so instead of showing zeros everywhere`() {
         show(buildBooks(LedgerSnapshot(emptyList(), emptyList(), emptyList(), emptyList()), LocalDate.of(2026, 10, 20)).home, attention = emptyList())
-        compose.onNodeWithText("No pinned accounts. Pin one from its card in Accounts.").assertIsDisplayed()
-        compose.onNodeWithText("No transactions yet. Tap + to add one.").assertIsDisplayed()
+        compose.onNodeWithText("No pinned accounts").assertIsDisplayed()
+        compose.onNodeWithText("No transactions yet").assertIsDisplayed()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/home_empty.png")
     }
 

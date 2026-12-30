@@ -60,6 +60,7 @@ import com.moneymatters.app.ui.components.Tone
 import com.moneymatters.app.ui.components.UnfoldWith
 import com.moneymatters.app.ui.components.WeekGrid
 import com.moneymatters.app.ui.components.WeekMark
+import com.moneymatters.app.ui.components.displayInr
 import com.moneymatters.app.ui.components.easeSize
 import com.moneymatters.app.ui.components.rememberMoneyHaptics
 import com.moneymatters.app.ui.components.rememberSlideAcross
@@ -116,26 +117,26 @@ internal fun KuriListContent(state: KuriState, onNew: () -> Unit, onOpen: (Strin
     KuriPage("Kuri", null, onBack) {
         if (state.rows.isNotEmpty()) item("total") {
             Module(shape = MoneyTheme.shapes.xl) {
-                Text("Numbers still to be drawn", style = MoneyTheme.type.bodySm, color = c.muted)
+                Text("Numbers waiting", style = MoneyTheme.type.bodySm, color = c.muted)
                 Text("${state.waiting}", style = MoneyTheme.type.metricHero, color = c.ink, modifier = Modifier.padding(top = 6.dp, bottom = 6.dp))
-                KeyValueRow("Fees earned by passing on", state.fees.formatInr(), divider = false, valueColor = if (state.fees.value > 0) c.positive else c.ink)
+                KeyValueRow("Fees earned", state.fees.displayInr(), divider = false, valueColor = if (state.fees.value > 0) c.positive else c.ink)
             }
         }
         item("list") {
             Module {
-                ModuleHeader("Your kuris", action = { Pill("+ Add", onNew, height = 28.dp) })
+                ModuleHeader("Kuris", action = { Pill("+ Add", onNew, height = 28.dp) })
                 if (state.rows.isEmpty()) Text(
-                    "Add a kuri with the numbers you hold. The app then keeps the weeks you have paid, which numbers are still to be drawn, and the fees you earn by passing a payout on.",
+                    "No kuris yet.",
                     style = MoneyTheme.type.bodyMd, color = c.muted,
                 )
                 AnimatedRows(state.rows, key = { it.accountId }) { r, divider ->
                     ListRow(
                         r.name, divider = divider, modifier = Modifier.clickable(role = Role.Button) { onOpen(r.accountId) },
-                        subtitle = if (r.isFinished) "Finished" else "Week ${r.week} of ${r.terms.weeks} · ${r.waiting} of ${r.held} to be drawn",
+                        subtitle = if (r.isFinished) "Finished" else "Wk ${r.week}/${r.terms.weeks} · ${r.waiting}/${r.held} waiting",
                         trailing = {
                             Column(horizontalAlignment = Alignment.End) {
                                 MoneyText(r.weekly, MoneyTheme.type.metricTable, showPaise = false)
-                                if (r.due.isNotEmpty()) StatusBadge(if (r.due.size == 1) "Due" else "${r.due.size} weeks due", Tone.Negative) else Text("a week", style = MoneyTheme.type.bodySm, color = c.muted)
+                                if (r.due.isNotEmpty()) StatusBadge(if (r.due.size == 1) "Due" else "${r.due.size} weeks due", Tone.Negative) else Text("/ wk", style = MoneyTheme.type.bodySm, color = c.muted)
                             }
                         },
                     )
@@ -189,7 +190,7 @@ internal fun KuriDetailContent(
         }
         item("numbers") {
             Module {
-                ModuleHeader("Your numbers", subtitle = if (row.waiting == 0) "All paid out" else "${row.waiting} of ${row.held} still to be drawn. Tap one when it is.")
+                ModuleHeader("Your numbers", subtitle = if (row.waiting == 0) "All paid out" else "${row.waiting} of ${row.held} waiting")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     row.numbers.forEach { n -> NumberToken(n, n.id == pickedId) { onPick(n.id) } }
                 }
@@ -200,12 +201,12 @@ internal fun KuriDetailContent(
         }
         item("money") {
             Module {
-                ModuleHeader("The money")
-                KeyValueRow(if (row.balance.value >= 0) "In the kuri now" else "Still to pay for payouts taken", row.balance.abs().formatInr())
-                KeyValueRow("Payouts to come", Paise(row.terms.payoutPaise * row.waiting).formatInr())
-                KeyValueRow("Fees earned by passing on", row.fees.formatInr(), valueColor = if (row.fees.value > 0) c.positive else c.ink)
-                if (row.terms.feePaise > 0) KeyValueRow("Usual fee this week", row.terms.feeIn(row.week).formatInr())
-                KeyValueRow("Last week", row.terms.dueOn(total).format(Day), divider = false)
+                ModuleHeader("Summary")
+                KeyValueRow(if (row.balance.value >= 0) "Net in kuri" else "Owed for payouts", row.balance.abs().displayInr())
+                KeyValueRow("Payouts left", Paise(row.terms.payoutPaise * row.waiting).displayInr())
+                KeyValueRow("Fees earned", row.fees.displayInr(), valueColor = if (row.fees.value > 0) c.positive else c.ink)
+                if (row.terms.feePaise > 0) KeyValueRow("Week ${row.week} fee", row.terms.feeIn(row.week).displayInr())
+                KeyValueRow("Ends", row.terms.dueOn(total).format(Day), divider = false)
                 Pill("Edit", onEdit, Modifier.padding(top = 8.dp))
             }
         }
@@ -251,23 +252,23 @@ private fun NumberActions(
     val c = MoneyTheme.colors
     val haptics = rememberMoneyHaptics()
     val payout = Paise(row.terms.payoutPaise).formatInr()
-    val came = number.swappedWith?.takeIf { number.status != NumberStatus.PassedOn }?.let { "You got it in place of number $it." }
+    val came = number.swappedWith?.takeIf { number.status != NumberStatus.PassedOn }?.let { "Got it in place of #$it." }
     if (number.status != NumberStatus.Waiting) {
         Text(
             if (number.status == NumberStatus.PassedOn) {
-                "Number ${number.label} was drawn and passed on" + (number.on?.let { ", ${it.format(Day)}" } ?: "") + (if (number.fee.value > 0) ", for ${number.fee.formatInr()}" else "") + "." + (number.swappedWith?.let { " You hold number $it in its place." } ?: "")
+                "#${number.label} passed on" + (number.on?.let { " · ${it.format(Day)}" } ?: "") + (if (number.fee.value > 0) " · ${number.fee.formatInr()}" else "") + (number.swappedWith?.let { " → #$it" } ?: "")
             } else {
-                listOfNotNull("Number ${number.label}: $payout ${number.on?.let { "came on ${it.format(Day)}" } ?: "came before you added this kuri"}.", came).joinToString(" ")
+                "#${number.label} paid out ($payout)" + (number.on?.let { " · ${it.format(Day)}" } ?: "")
             },
             style = MoneyTheme.type.bodyMd, color = c.muted,
         )
         return
     }
-    Text("Number ${number.label} was drawn. What did you do with the $payout?", style = MoneyTheme.type.bodyMd, color = c.ink)
+    Text("#${number.label} drawn · $payout", style = MoneyTheme.type.bodyMd, color = c.ink)
     if (came != null) Text(came, style = MoneyTheme.type.bodySm, color = c.muted, modifier = Modifier.padding(top = 4.dp))
     Column(Modifier.padding(top = 10.dp)) { DateField("Date", date, onDate) }
     Pill("I took the $payout", { haptics.confirm(); onReceived() }, Modifier.fillMaxWidth().padding(top = 10.dp), style = PillStyle.Primary, height = 44.dp)
-    Text("Or you passed it on, and got their number for yours", style = MoneyTheme.type.bodyMd, color = c.ink, modifier = Modifier.padding(top = 18.dp))
+    Text("Or pass on & swap", style = MoneyTheme.type.bodyMd, color = c.ink, modifier = Modifier.padding(top = 18.dp))
     Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Column(Modifier.weight(1f)) { FormField("Their number", newNumberText, onNewNumber, keyboardType = KeyboardType.Number) }
         Column(Modifier.weight(1f)) { FormField("Fee you got (₹)", feeText, onFee, keyboardType = KeyboardType.Decimal) }
@@ -298,27 +299,27 @@ internal fun KuriFormContent(
                 Module {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         FormField("Name", form.name, { onChange(form.copy(name = it)) }, placeholder = "e.g. Town kuri")
-                        FormField("One number pays each week (₹)", form.weeklyText, { onChange(form.copy(weeklyText = it)) }, keyboardType = KeyboardType.Decimal)
-                        FormField("How many weeks", form.weeksText, { onChange(form.copy(weeksText = it)) }, keyboardType = KeyboardType.Number)
-                        FormField("The numbers you hold", form.numbersText, { onChange(form.copy(numbersText = it)) }, placeholder = "e.g. 8, 21, 64")
-                        DateField("First week paid on", form.startDate, { onChange(form.copy(startDate = it)) })
+                        FormField("Weekly payment (₹)", form.weeklyText, { onChange(form.copy(weeklyText = it)) }, keyboardType = KeyboardType.Decimal)
+                        FormField("Weeks", form.weeksText, { onChange(form.copy(weeksText = it)) }, keyboardType = KeyboardType.Number)
+                        FormField("Numbers held", form.numbersText, { onChange(form.copy(numbersText = it)) }, placeholder = "e.g. 8, 21, 64")
+                        DateField("First payment", form.startDate, { onChange(form.copy(startDate = it)) })
                     }
                     Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("The first week goes to the organisers", style = MoneyTheme.type.bodyMd, color = c.ink, modifier = Modifier.weight(1f))
+                        Text("First week to organisers", style = MoneyTheme.type.bodyMd, color = c.ink, modifier = Modifier.weight(1f))
                         Toggle(form.firstWeekToOrganisers, { onChange(form.copy(firstWeekToOrganisers = it)) })
                     }
                     Column(Modifier.padding(top = 10.dp)) {
-                        FormField("A drawn number gets (₹)", form.payoutText, { onChange(form.copy(payoutText = it)) }, keyboardType = KeyboardType.Decimal, placeholder = form.suggestedPayout?.let { "${it.formatInr()}, unless you type another" } ?: "Worked out from the weeks")
+                        FormField("Payout per draw (₹)", form.payoutText, { onChange(form.copy(payoutText = it)) }, keyboardType = KeyboardType.Decimal, placeholder = form.suggestedPayout?.let { "${it.formatInr()} default" } ?: "Auto")
                     }
                 }
             }
             item("sofar") {
                 Module {
-                    ModuleHeader("So far", subtitle = "It comes in as an opening balance. No bank balance moves.")
+                    ModuleHeader("Opening", subtitle = "Opening balance only")
                     FormField("Weeks already paid", form.weeksPaidText ?: form.weeksPaid(today)?.toString().orEmpty(), { onChange(form.copy(weeksPaidText = it)) }, keyboardType = KeyboardType.Number)
                     UnfoldWith(form.labels.distinct().takeIf { it.isNotEmpty() }) { labels ->
                         Column(Modifier.padding(top = 14.dp)) {
-                            Text("Tap any number whose money you already have", style = MoneyTheme.type.labelRegular, color = c.muted)
+                            Text("Already paid out", style = MoneyTheme.type.labelRegular, color = c.muted)
                             FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 labels.forEach { l ->
                                     val on = l in form.paidOut
@@ -341,11 +342,11 @@ internal fun KuriFormContent(
         }
         item("fees") {
             Module {
-                ModuleHeader("Fee for passing a payout on", subtitle = "Optional. It is filled in for you when a number is drawn.")
+                ModuleHeader("Pass-on fee", subtitle = "Optional")
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    FormField("In the first weeks (₹)", form.feeText, { onChange(form.copy(feeText = it)) }, keyboardType = KeyboardType.Decimal)
-                    FormField("Then less each time by (₹)", form.feeDropText, { onChange(form.copy(feeDropText = it)) }, keyboardType = KeyboardType.Decimal)
-                    FormField("Every how many weeks", form.feeEveryText, { onChange(form.copy(feeEveryText = it)) }, keyboardType = KeyboardType.Number)
+                    FormField("Initial fee (₹)", form.feeText, { onChange(form.copy(feeText = it)) }, keyboardType = KeyboardType.Decimal)
+                    FormField("Drop by (₹)", form.feeDropText, { onChange(form.copy(feeDropText = it)) }, keyboardType = KeyboardType.Decimal)
+                    FormField("Every N weeks", form.feeEveryText, { onChange(form.copy(feeEveryText = it)) }, keyboardType = KeyboardType.Number)
                 }
             }
         }

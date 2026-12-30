@@ -88,6 +88,12 @@ class SettingsViewModel(
         onLockChanged()
     }
 
+    /** The widget draws its own figures, so it redraws too. */
+    fun setNumberFormat(format: NumberFormat) {
+        prefs.numberFormat = format
+        onLockChanged()
+    }
+
     /** Re-reads the lock setting when the app comes back, in case it changed while this model was alive. */
     fun refreshLockEnabled() {
         lockEnabled = passcodes.isLockEnabled()

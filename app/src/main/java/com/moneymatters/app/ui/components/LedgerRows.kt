@@ -34,7 +34,7 @@ fun AccountRow(
     divider: Boolean = true,
     badge: (@Composable () -> Unit)? = null,
 ) {
-    val amountText = if (isLiability) "−${balance.formatInr()}" else balance.formatInr()
+    val amountText = if (isLiability) "−${balance.displayInr()}" else balance.displayInr()
     ListRow(
         title = name,
         subtitle = subtitle,
@@ -97,7 +97,7 @@ fun TransactionRow(
         leading = { GlyphChip(text = chip) },
         trailing = {
             Column(horizontalAlignment = Alignment.End) {
-                Text(amountText(amount), style = MoneyTheme.type.metricTable, color = amountColor(amount, isTransfer), textAlign = TextAlign.End, softWrap = false)
+                Text(Paise(abs(amount.value)).displayInr(), style = MoneyTheme.type.metricTable, color = amountColor(amount, isTransfer), textAlign = TextAlign.End, softWrap = false)
                 if (badge != null) Column(Modifier.padding(top = 4.dp)) { badge() }
             }
         },

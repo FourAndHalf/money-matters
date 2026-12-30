@@ -38,6 +38,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.moneymatters.app.core.money.formatInr
+import com.moneymatters.app.core.money.Paise
+import com.moneymatters.app.ui.components.displayInr
 import com.moneymatters.app.ui.components.ActivityCalendar
 import com.moneymatters.app.ui.components.CircleIconButton
 import com.moneymatters.app.ui.components.CollapsibleBody
@@ -181,7 +183,7 @@ fun TransactionsScreen(
         if (visibleGroups.isEmpty()) {
             item("empty") {
                 Text(
-                    if (state.groups.isEmpty()) "No transactions yet. Tap + to add one." else "No transactions match.", style = MoneyTheme.type.bodyMd, color = MoneyTheme.colors.muted,
+                    if (state.groups.isEmpty()) "No transactions yet" else "No matches", style = MoneyTheme.type.bodyMd, color = MoneyTheme.colors.muted,
                     modifier = Modifier.animateItem(placementSpec = null).padding(horizontal = margin, vertical = 24.dp),
                 )
             }
@@ -217,7 +219,7 @@ fun TransactionsScreen(
                             when {
                                 group != null -> DayModule(group, mode, onOpenTransaction)
                                 selectedDay != null -> Text("Nothing on ${selectedDay!!.format(DayMonthLong)}.", style = MoneyTheme.type.bodyMd, color = MoneyTheme.colors.muted)
-                                else -> Text("Tap a day to see its entries.", style = MoneyTheme.type.bodyMd, color = MoneyTheme.colors.muted)
+                                else -> Text("Select a day", style = MoneyTheme.type.bodyMd, color = MoneyTheme.colors.muted)
                             }
                         }
                         TxnView.Weekly -> PeriodsModule(weeklyRows(visibleGroups), "Weeks") { r -> "${r.start.format(DayMonthShort)} – ${r.end.format(DayMonthShort)}" }
@@ -241,16 +243,16 @@ private fun PeriodsModule(rows: List<PeriodRow>, title: String, label: (PeriodRo
     val c = MoneyTheme.colors
     val total = totalFlow(rows)
     Module {
-        ModuleHeader(title, subtitle = "Out ${total.out.formatInr()} · In ${total.into.formatInr()} · Net ${total.net.formatInr(signed = true)}")
+        ModuleHeader(title, subtitle = "Out ${total.out.displayInr()} · In ${total.into.displayInr()} · Net ${total.net.displayInr(signed = true)}")
         rows.forEachIndexed { i, r ->
             ListRow(
                 title = label(r),
-                subtitle = "${r.flow.count} ${if (r.flow.count == 1) "entry" else "entries"} · Net ${r.flow.net.formatInr(signed = true)}",
+                subtitle = "${r.flow.count} ${if (r.flow.count == 1) "entry" else "entries"} · Net ${r.flow.net.displayInr(signed = true)}",
                 divider = i < rows.lastIndex,
                 trailing = {
                     Column(horizontalAlignment = Alignment.End) {
-                        Text("Out ${r.flow.out.formatInr()}", style = MoneyTheme.type.bodySm, color = c.negative)
-                        Text("In ${r.flow.into.formatInr()}", style = MoneyTheme.type.bodySm, color = c.positive)
+                        Text("Out ${r.flow.out.displayInr()}", style = MoneyTheme.type.bodySm, color = c.negative)
+                        Text("In ${r.flow.into.displayInr()}", style = MoneyTheme.type.bodySm, color = c.positive)
                     }
                 },
             )
@@ -310,11 +312,11 @@ private fun SuspenseModule(state: TransactionsState, onOpenTransaction: (String)
     val items = state.groups.flatMap { it.items }.filter { it.uncategorized }
     val shown = items.take(INBOX_SHOWN)
     Module(modifier) {
-        ModuleHeader("To categorize", subtitle = "${items.size} ${if (items.size == 1) "entry has" else "entries have"} no category yet", action = if (items.size > shown.size) ({ Pill("Show all", onShowAll) }) else null)
+        ModuleHeader("To categorize", subtitle = "${items.size} uncategorized", action = if (items.size > shown.size) ({ Pill("Show all", onShowAll) }) else null)
         shown.forEachIndexed { i, txn ->
             ListRow(
                 title = txn.payee,
-                subtitle = "${txn.accountName} · ${amountText(txn.amount)}",
+                subtitle = "${txn.accountName} · ${Paise(kotlin.math.abs(txn.amount.value)).displayInr()}",
                 divider = i < shown.lastIndex,
                 leading = { GlyphChip(text = txn.chip) },
                 trailing = { Pill("Categorize", { onOpenTransaction(txn.id) }) },
@@ -330,7 +332,7 @@ private fun DayModule(group: DayGroup, mode: JournalMode, onOpenTransaction: (St
     Module {
         Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text(group.dateLabel, style = MoneyTheme.type.headlineMd, color = MoneyTheme.colors.ink)
-            Text(group.total.formatInr(signed = true), style = MoneyTheme.type.metricTable, color = MoneyTheme.colors.ink, softWrap = false)
+            Text(group.total.displayInr(signed = true), style = MoneyTheme.type.metricTable, color = MoneyTheme.colors.ink, softWrap = false)
         }
         AnimatedContent(
             targetState = mode,

@@ -61,7 +61,7 @@ fun MarketScreen(
     }
     BackHandler(onBack = onBack)
     Column(modifier.fillMaxSize()) {
-        Column(Modifier.padding(top = status.calculateTopPadding())) { DetailTopBar(title = "Markets", onBack = onBack, subtitle = "NSE prices, kept on this phone") }
+        Column(Modifier.padding(top = status.calculateTopPadding())) { DetailTopBar(title = "Markets", onBack = onBack) }
         Row(
             Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = margin).padding(bottom = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -85,7 +85,7 @@ fun MarketScreen(
             }
             item("disclaimer") {
                 Text(
-                    "For information and learning, not investment advice. Figures come from NSE's end-of-day files and may lag or contain errors. Scores compare a stock with the rest of the market on price and volume only; they say nothing about the business.",
+                    "For information only, not advice. NSE end-of-day price and volume data.",
                     style = MoneyTheme.type.bodySm, color = c.muted,
                 )
             }
@@ -103,7 +103,7 @@ private fun DataStrip(vm: MarketViewModel) {
             subtitle = if (s.days == 0) "Nothing downloaded yet" else "${s.days} trading days, to ${s.newest?.let(::dayLabel)}",
         )
         if (s.days == 0) Text(
-            "Prices come from NSE's free end-of-day files. Download a year to unlock 52-week ranges, averages, the screener and the mood gauge. It takes a few minutes on a good connection.",
+            "Download a year of NSE end-of-day files to unlock ranges, the screener and mood.",
             style = MoneyTheme.type.bodyMd, color = c.muted, modifier = Modifier.padding(bottom = 10.dp),
         )
         vm.progress?.let { (done, total) -> Text("Downloading day $done of $total…", style = MoneyTheme.type.bodyMd, color = c.ink, modifier = Modifier.padding(bottom = 8.dp)) }

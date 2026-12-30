@@ -35,6 +35,7 @@ import com.moneymatters.app.ui.components.ProgressTrack
 import com.moneymatters.app.ui.components.RowDivider
 import com.moneymatters.app.ui.components.StatusBadge
 import com.moneymatters.app.ui.components.Tone
+import com.moneymatters.app.ui.components.displayInr
 import com.moneymatters.app.ui.theme.MoneyMattersTheme
 import com.moneymatters.app.ui.components.TabHeader
 import com.moneymatters.app.ui.theme.MoneyTheme
@@ -110,7 +111,7 @@ private fun AccountGroupModule(group: AccountGroup, onOpenAccount: (String) -> U
             action = {
                 val total = Paise(group.items.sumOf { if (it.isLiability) -it.balance.value else it.balance.value })
                 Text(
-                    (if (total.value < 0) "−" else "") + Paise(abs(total.value)).formatInr(),
+                    (if (total.value < 0) "−" else "") + Paise(abs(total.value)).displayInr(),
                     style = MoneyTheme.type.metricTable, color = if (total.value < 0) MoneyTheme.colors.negative else MoneyTheme.colors.ink, softWrap = false,
                 )
             },
@@ -128,7 +129,7 @@ private fun AccountGroupModule(group: AccountGroup, onOpenAccount: (String) -> U
                     badge = account.badge?.let { b -> { StatusBadge(b.text, b.tone) } },
                 )
             }
-            if (onOpenLoans != null) NavRow("EMIs and schedules", onOpenLoans, subtitle = "Pay an EMI, prepay, see interest paid", divider = false)
+            if (onOpenLoans != null) NavRow("EMIs and schedules", onOpenLoans, divider = false)
         }
     }
 }
@@ -136,12 +137,12 @@ private fun AccountGroupModule(group: AccountGroup, onOpenAccount: (String) -> U
 @Composable
 private fun EarmarksModule(earmarks: List<Earmark>) {
     Module {
-        ModuleHeader("Earmarks", subtitle = "Set aside inside your liquid balance")
+        ModuleHeader("Earmarks")
         earmarks.forEachIndexed { i, e ->
             Column(Modifier.padding(vertical = 10.dp)) {
                 Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(e.name, style = MoneyTheme.type.ledgerMono, color = MoneyTheme.colors.ink)
-                    Text("${e.saved.formatInr()} / ${e.target.formatInr()}", style = MoneyTheme.type.bodySm, color = MoneyTheme.colors.muted, softWrap = false)
+                    Text("${e.saved.displayInr()} / ${e.target.displayInr()}", style = MoneyTheme.type.bodySm, color = MoneyTheme.colors.muted, softWrap = false)
                 }
                 ProgressTrack(fraction = e.saved.value.toFloat() / e.target.value)
             }

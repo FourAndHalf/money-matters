@@ -57,13 +57,13 @@ fun needsYouItems(
         val days = ChronoUnit.DAYS.between(today, loan.nextDue)
         val target = NeedsYouTarget.Loan(loan.accountId)
         when {
-            days < 0 -> late += NeedsYouItem("${loan.name} EMI", "${loan.emi.formatInr()} was due ${count(-days, "day")} ago", "Overdue", Tone.Negative, target)
-            days <= EMI_NOTICE_DAYS -> soon += NeedsYouItem("${loan.name} EMI", "${loan.emi.formatInr()} from ${loan.payFromName}", dueIn(days), Tone.Warning, target)
+            days < 0 -> late += NeedsYouItem("${loan.name} EMI", "${loan.emi.formatInr()} · due ${count(-days, "day")} ago", "Overdue", Tone.Negative, target)
+            days <= EMI_NOTICE_DAYS -> soon += NeedsYouItem("${loan.name} EMI", "${loan.emi.formatInr()} · ${loan.payFromName}", dueIn(days), Tone.Warning, target)
         }
     }
     invest?.sips.orEmpty().filter { !it.ended }.forEach { sip ->
         val target = NeedsYouTarget.Sip(sip.planId)
-        val detail = "${sip.amount.formatInr()} each · mark it paid or skipped"
+        val detail = "${sip.amount.formatInr()} / mo"
         when {
             sip.missedCount > 0 -> late += NeedsYouItem("${sip.fundName} SIP", detail, "${sip.missedCount} missed", Tone.Negative, target)
             sip.dueCount > 0 -> soon += NeedsYouItem("${sip.fundName} SIP", detail, "${sip.dueCount} due", Tone.Warning, target)
@@ -79,22 +79,22 @@ fun needsYouItems(
         // Only the spending numbers can go over; more put away than planned is never a problem.
         numbers?.takeIf { it.hasPay }?.current?.let { m ->
             listOf(FourNumber.Fixed, FourNumber.GuiltFree).filter { m.left(it).value < 0 }.forEach { n ->
-                add(NeedsYouItem(if (n == FourNumber.Fixed) "Fixed costs are over your plan" else "Guilt-free spending is over your plan", "${m.left(n).abs().formatInr()} more than ${m.target(n).formatInr()}", "Over", Tone.Negative, NeedsYouTarget.Numbers))
+                add(NeedsYouItem(if (n == FourNumber.Fixed) "Fixed costs over plan" else "Guilt-free over plan", "${m.left(n).abs().formatInr()} over ${m.target(n).formatInr()}", "Over", Tone.Negative, NeedsYouTarget.Numbers))
             }
         }
         val entries = transactions.groups.flatMap { it.items }
         val uncategorized = entries.count { it.uncategorized }
-        if (uncategorized > 0) add(NeedsYouItem("${entryCount(uncategorized)} to categorize", "Your spending isn't complete without them", "Sort", Tone.Info, NeedsYouTarget.Uncategorized))
+        if (uncategorized > 0) add(NeedsYouItem("${entryCount(uncategorized)} to categorize", "", "Sort", Tone.Info, NeedsYouTarget.Uncategorized))
         val drafts = entries.count { it.status == TxnStatus.Draft }
-        if (drafts > 0) add(NeedsYouItem("$drafts ${if (drafts == 1) "draft" else "drafts"} waiting", "Not counted in any balance until posted", "Draft", Tone.Info, NeedsYouTarget.Drafts))
+        if (drafts > 0) add(NeedsYouItem("$drafts ${if (drafts == 1) "draft" else "drafts"} waiting", "", "Draft", Tone.Info, NeedsYouTarget.Drafts))
         val prices = invest?.prices?.attentionCount ?: 0
-        if (prices > 0) add(NeedsYouItem("$prices ${if (prices == 1) "price" else "prices"} to review", "Your portfolio's value depends on them", "Review", Tone.Warning, NeedsYouTarget.Prices))
+        if (prices > 0) add(NeedsYouItem("$prices ${if (prices == 1) "price" else "prices"} to review", "", "Review", Tone.Warning, NeedsYouTarget.Prices))
         val broken = recurring.count { it.isActive && it.needsAttention }
-        if (broken > 0) add(NeedsYouItem("$broken recurring ${if (broken == 1) "entry" else "entries"} can't book", "An account it uses was archived or deleted", "Fix", Tone.Warning, NeedsYouTarget.Recurring))
+        if (broken > 0) add(NeedsYouItem("$broken recurring ${if (broken == 1) "entry" else "entries"} can't book", "Account archived or missing", "Fix", Tone.Warning, NeedsYouTarget.Recurring))
         // A month from before the first entry has nothing in it to close.
         val firstEntry = transactions.groups.mapNotNull { it.date }.minOrNull()
         if (periodToClose != null && firstEntry != null && !firstEntry.isAfter(periodToClose.end)) {
-            add(NeedsYouItem("${periodToClose.label} can be closed", "Check the balances, then lock the month", "Close", Tone.Info, NeedsYouTarget.Close))
+            add(NeedsYouItem("${periodToClose.label} can be closed", "", "Close", Tone.Info, NeedsYouTarget.Close))
         }
     }
     return late + soon + rest

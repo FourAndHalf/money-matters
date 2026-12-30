@@ -40,6 +40,7 @@ import com.moneymatters.app.ui.components.SegmentedControl
 import com.moneymatters.app.ui.components.StatusBadge
 import com.moneymatters.app.ui.components.Toggle
 import com.moneymatters.app.ui.components.Tone
+import com.moneymatters.app.ui.components.displayInr
 import com.moneymatters.app.ui.theme.MoneyTheme
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -100,7 +101,7 @@ internal fun RecurringListContent(
                     ModuleHeader("Schedule", subtitle = "${rows.count { it.isActive }} active", action = { Pill("+ New", onNew, height = 28.dp) })
                     if (rows.isEmpty()) {
                         Text(
-                            "Add salary, rent, EMIs and subscriptions once, and they are booked for you on their dates.",
+                            "No recurring rules yet.",
                             style = MoneyTheme.type.bodyMd, color = MoneyTheme.colors.muted, modifier = Modifier.padding(top = 8.dp),
                         )
                     }
@@ -112,7 +113,7 @@ internal fun RecurringListContent(
                             modifier = Modifier.clickable { onOpen(row.id) },
                             trailing = {
                                 Column(horizontalAlignment = Alignment.End) {
-                                    Text(row.amount.formatInr(showPaise = true), style = MoneyTheme.type.bodyMd, color = MoneyTheme.colors.ink)
+                                    Text(row.amount.let { if (it.value % 100 != 0L) it.formatInr(showPaise = true) else it.displayInr() }, style = MoneyTheme.type.metricTable, color = MoneyTheme.colors.ink, softWrap = false)
                                     when {
                                         row.needsAttention -> StatusBadge("Account missing", Tone.Warning)
                                         !row.isActive -> StatusBadge("Paused", Tone.Neutral)
@@ -161,7 +162,7 @@ internal fun RecurringFormContent(
         ) {
             item("fields") {
                 Module {
-                    FormField("Name (becomes the payee)", form.name, { onChange(form.copy(name = it)) }, placeholder = "e.g. Rent")
+                    FormField("Payee", form.name, { onChange(form.copy(name = it)) }, placeholder = "e.g. Rent")
                     Column(Modifier.padding(top = 10.dp)) {
                         FormField("Amount (₹)", form.amountText, { onChange(form.copy(amountText = it)) }, keyboardType = KeyboardType.Decimal, placeholder = "e.g. 25,000")
                     }
@@ -169,9 +170,9 @@ internal fun RecurringFormContent(
             }
             item("accounts") {
                 Module {
-                    Text("From (money leaves or is earned here)", style = MoneyTheme.type.labelUppercase, color = MoneyTheme.colors.muted)
+                    Text("From", style = MoneyTheme.type.labelUppercase, color = MoneyTheme.colors.muted)
                     PillRow(fromChoices(accounts), form.fromId) { onChange(form.copy(fromId = it)) }
-                    Text("To (money arrives or is spent on)", style = MoneyTheme.type.labelUppercase, color = MoneyTheme.colors.muted, modifier = Modifier.padding(top = 14.dp))
+                    Text("To", style = MoneyTheme.type.labelUppercase, color = MoneyTheme.colors.muted, modifier = Modifier.padding(top = 14.dp))
                     PillRow(toChoices(accounts), form.toId) { onChange(form.copy(toId = it)) }
                     if (form.fromId != null && form.fromId == form.toId) {
                         Text("Choose two different accounts.", style = MoneyTheme.type.bodySm, color = MoneyTheme.colors.negative, modifier = Modifier.padding(top = 8.dp))
@@ -189,8 +190,8 @@ internal fun RecurringFormContent(
                     }
                     val source = form.sourceDate
                     Text(
-                        if (source != null) "Based on the entry of ${source.format(DayMonthYear)}, already in your books, so the first date is the next one."
-                        else "Dates already past are booked as soon as you save.",
+                        if (source != null) "Next after ${source.format(DayMonthYear)}."
+                        else "Past due dates book on save.",
                         style = MoneyTheme.type.bodySm, color = MoneyTheme.colors.muted, modifier = Modifier.padding(top = 6.dp))
                     ListRow("Ends on a date", divider = false, trailing = { Toggle(form.hasEnd, { onChange(form.copy(hasEnd = it, end = if (it) form.end ?: form.start.plusYears(1) else null)) }) })
                     if (form.hasEnd) DateField("Last date", form.end, { onChange(form.copy(end = it)) }, error = form.endError)
@@ -200,13 +201,12 @@ internal fun RecurringFormContent(
                 Module {
                     ListRow(
                         "Post automatically",
-                        subtitle = if (form.autoPost) "Each entry is posted on its date." else "Each entry is saved as a draft for you to confirm.",
+                        subtitle = if (form.autoPost) "Post on due date" else "Save as draft",
                         divider = form.editingId != null,
                         trailing = { Toggle(form.autoPost, { onChange(form.copy(autoPost = it)) }) },
                     )
                     if (form.editingId != null) ListRow(
                         "Active",
-                        subtitle = if (form.isActive) "Booking on schedule." else "Paused: nothing is booked until you turn it back on.",
                         divider = false,
                         trailing = { Toggle(form.isActive, { onChange(form.copy(isActive = it)) }) },
                     )
@@ -215,7 +215,6 @@ internal fun RecurringFormContent(
             if (form.editingId != null) item("delete") {
                 Module {
                     Pill("Delete rule", { onDelete(form.editingId) }, style = PillStyle.Destructive)
-                    Text("Entries it already booked stay in your books.", style = MoneyTheme.type.bodySm, color = MoneyTheme.colors.muted, modifier = Modifier.padding(top = 8.dp))
                 }
             }
             if (error != null) item("error") { Text(error, style = MoneyTheme.type.bodyMd, color = MoneyTheme.colors.negative) }

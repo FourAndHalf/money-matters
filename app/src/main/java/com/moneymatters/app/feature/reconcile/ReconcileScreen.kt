@@ -162,23 +162,23 @@ internal fun ReconcileContent(
                 Spacer(Modifier.height(12.dp))
                 FormField(
                     when {
-                        view.isLiability -> "Amount owed on the statement (₹)"
-                        view.kind == AccountKind.Cash -> "Cash you counted (₹)"
-                        else -> "Balance on the statement (₹)"
+                        view.isLiability -> "Statement owed (₹)"
+                        view.kind == AccountKind.Cash -> "Counted cash (₹)"
+                        else -> "Statement balance (₹)"
                     },
                     state.statementText, onStatement, keyboardType = KeyboardType.Text, placeholder = "e.g. 48,250.00 (use - if overdrawn)",
                     error = if (state.statementText.isNotBlank() && state.statement == null) "Enter an amount" else null, testTag = "statement",
                 )
-                Hint("Already reconciled: ${view.cleared.formatInr(showPaise = true)}")
+                Hint("Reconciled: ${view.cleared.formatInr(showPaise = true)}")
             }
             UnfoldWith(state.difference) { diff ->
                 Spacer(Modifier.height(MoneyTheme.spacing.gutter))
                 Module {
                     ModuleHeader(
-                        if (diff == Paise.Zero) "The books agree" else "What explains the difference?",
+                        if (diff == Paise.Zero) "Balanced" else "Difference",
                         subtitle = when {
-                            diff != Paise.Zero -> "The statement shows ${diff.abs().formatInr(showPaise = true)} ${if (diff.value > 0) "more" else "less"} than your books"
-                            state.leftOut > 0 -> "Without ${state.leftOut} ${if (state.leftOut == 1) "entry" else "entries"} the statement doesn't seem to show yet"
+                            diff != Paise.Zero -> "Statement is ${diff.abs().formatInr(showPaise = true)} ${if (diff.value > 0) "higher" else "lower"}"
+                            state.leftOut > 0 -> "${state.leftOut} unticked"
                             else -> null
                         },
                         action = {
@@ -210,11 +210,11 @@ internal fun ReconcileContent(
         item("entries") {
             Module {
                 ModuleHeader(
-                    "Entries on the statement",
-                    subtitle = if (view.lines.isEmpty()) null else "${state.ticked.size} of ${view.lines.size} ticked. Untick what the statement doesn't show.",
+                    "Statement entries",
+                    subtitle = if (view.lines.isEmpty()) null else "${state.ticked.size} of ${view.lines.size} ticked",
                     action = if (view.lines.isEmpty()) null else ({ Pill(if (allTicked) "Clear" else "Tick all", { onTickAll(!allTicked) }, height = 28.dp) }),
                 )
-                if (view.lines.isEmpty()) Text("Nothing is waiting to be reconciled.", style = MoneyTheme.type.bodyMd, color = c.muted)
+                if (view.lines.isEmpty()) Text("No unreconciled entries.", style = MoneyTheme.type.bodyMd, color = c.muted)
                 AnimatedRows(view.lines, key = { it.transactionId }) { line, divider ->
                     ListRow(
                         title = line.payee, subtitle = line.date.format(DayMonth), divider = divider,
@@ -225,7 +225,7 @@ internal fun ReconcileContent(
                         },
                     )
                 }
-                if (view.laterCount > 0) Hint("${view.laterCount} later ${if (view.laterCount == 1) "entry isn't" else "entries aren't"} shown: the statement stops on ${date.format(DayMonth)}.")
+                if (view.laterCount > 0) Hint("${view.laterCount} after ${date.format(DayMonth)} hidden.")
             }
         }
     }
@@ -245,13 +245,13 @@ private val DifferenceReason.label: String
 private fun DifferenceReason.hint(difference: Paise, account: String): String {
     val amount = difference.abs().formatInr(showPaise = true)
     return when (this) {
-        DifferenceReason.InterestEarned -> "$amount is added to $account as interest earned."
-        DifferenceReason.Contribution -> "$amount is added to $account as money that didn't come through your bank, such as your employer's share."
-        DifferenceReason.InterestCharged -> "$amount is added to what you owe, as an interest expense."
-        DifferenceReason.Charge -> "$amount is booked as a bank charge."
-        DifferenceReason.TaxDeducted -> "$amount is kept as tax already paid, to claim when you file your return."
-        DifferenceReason.Missing -> "Add what the statement shows and your books don't. You come back here with your figures as you left them."
-        DifferenceReason.Unknown -> "$amount goes to Unaccounted with your note, so you can find it later."
+        DifferenceReason.InterestEarned -> "$amount added to $account as interest earned."
+        DifferenceReason.Contribution -> "$amount added to $account as money outside your bank, like an employer's share."
+        DifferenceReason.InterestCharged -> "$amount added to what you owe, as interest expense."
+        DifferenceReason.Charge -> "$amount booked as a bank charge."
+        DifferenceReason.TaxDeducted -> "$amount kept as tax already paid, to claim at filing."
+        DifferenceReason.Missing -> "Add what the statement shows and your books don't. Your figures here are kept."
+        DifferenceReason.Unknown -> "$amount goes to Unaccounted with your note."
     }
 }
 
@@ -290,7 +290,6 @@ internal fun DepositCheckContent(
                             toBook.value < 0 -> "Takes back ${toBook.abs().formatInr(showPaise = true)} of interest"
                             else -> "Nothing to book"
                         },
-                        subtitle = "Later interest is worked out from this value, so a new rate won't change what came before",
                         action = {
                             key(offBy == Paise.Zero) {
                                 if (offBy == Paise.Zero) StatusBadge("✓ As expected", Tone.Positive, modifier = Modifier.popIn(true))
@@ -305,8 +304,8 @@ internal fun DepositCheckContent(
             Module {
                 ModuleHeader("In your books on ${date.format(DayMonthYear)}")
                 KeyValueRow("Deposited", view.principal.formatInr(showPaise = true))
-                KeyValueRow("Interest booked so far", (view.booked - view.principal).formatInr(showPaise = true))
-                KeyValueRow("Value the app expects", view.expected.formatInr(showPaise = true), divider = view.confirmedOn != null)
+                KeyValueRow("Interest booked", (view.booked - view.principal).formatInr(showPaise = true))
+                KeyValueRow("Expected value", view.expected.formatInr(showPaise = true), divider = view.confirmedOn != null)
                 view.confirmedOn?.let { KeyValueRow("Last confirmed", it.format(DayMonthYear), divider = false) }
             }
         }
@@ -335,7 +334,6 @@ internal fun UnitsCheckContent(
                     "Units on the statement", state.text, onText, keyboardType = KeyboardType.Decimal,
                     error = if (state.text.isNotBlank() && state.units == null) "Enter a number of units" else null, testTag = "statement",
                 )
-                Hint("Only the units matter here. The price moves every day and is kept on the Invest page.")
             }
             UnfoldWith(state.offBy) { offBy ->
                 Spacer(Modifier.height(MoneyTheme.spacing.gutter))
@@ -345,8 +343,8 @@ internal fun UnitsCheckContent(
                         if (offBy == 0L) "The units agree" else "$size ${if (offBy > 0) "more" else "fewer"} than your books",
                         subtitle = when {
                             offBy == 0L -> null
-                            offBy > 0 -> "Usually a purchase, bonus or split that isn't entered yet. Add it to the holding, then check again."
-                            else -> "Usually a sale that isn't entered yet. Add it to the holding, then check again."
+                            offBy > 0 -> "Usually a missing purchase, bonus or split. Add it to the holding, then check again."
+                            else -> "Usually a missing sale. Add it to the holding, then check again."
                         },
                         action = {
                             key(offBy == 0L) {

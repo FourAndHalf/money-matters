@@ -57,7 +57,7 @@ class InvestScreensTest {
         compose.onNodeWithText("Infosys (INFY)").assertIsDisplayed()
         compose.onNodeWithText("Wipro (WIPRO)").assertIsDisplayed()
         compose.onNodeWithText("No price").assertIsDisplayed()
-        compose.onNodeWithText("1 without a price, counted at cost").assertIsDisplayed()
+        compose.onNodeWithText("1 unpriced · at cost").assertIsDisplayed()
         compose.onNodeWithText("+12.34%").assertIsDisplayed().also { }
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/invest_portfolio_light.png")
     }
@@ -71,7 +71,7 @@ class InvestScreensTest {
         val empty = InvestState(emptyList(), 0.rupees, 0.rupees, 0.rupees, null, null, 0, emptyMap())
         compose.setContent { MoneyMattersTheme { InvestScreen(empty, onOpenHolding = {}) } }
         compose.onNodeWithText("Nothing invested yet").assertIsDisplayed()
-        compose.onNodeWithText("Tap + to add a stock, a mutual fund or a fixed deposit.").assertIsDisplayed()
+        compose.onNodeWithText("Tap + to add a stock, fund or FD").assertIsDisplayed()
         compose.onNodeWithText("Import").assertDoesNotExist()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/invest_empty.png")
     }
@@ -164,7 +164,7 @@ class InvestScreensTest {
         compose.setContent { MoneyMattersTheme { HoldingDetailScreen(withActions, onBack = {}, onBuy = {}, onSell = {}, onUpdatePrice = {}) } }
         compose.onNodeWithText("Dividends & actions").assertIsDisplayed()
         compose.onNodeWithText("Split ×5").assertIsDisplayed()
-        compose.onNodeWithText("₹2,000 received so far").assertIsDisplayed()
+        compose.onNodeWithText("₹2,000 total").assertIsDisplayed()
     }
 
     @Test fun `the portfolio groups stocks and funds and lists orders In Transit with their actions`() {
@@ -261,7 +261,7 @@ class InvestScreensTest {
     @Test fun `an existing deposit's form explains that no money moves`() {
         val form = DepositForm(start = LocalDate.of(2025, 1, 1), maturity = LocalDate.of(2027, 1, 1), existing = true)
         compose.setContent { MoneyMattersTheme { DepositContent(form, emptyList(), null, false, {}, {}, {}) } }
-        compose.onNodeWithText("Recorded against your opening balances, so no bank balance changes. Interest earned so far is counted from the start date.").assertIsDisplayed()
+        compose.onNodeWithText("Booked against opening balance; bank balances stay unchanged.").assertIsDisplayed()
     }
 
     @Test fun `deposit detail shows value, terms, break value and its actions`() {
@@ -269,7 +269,7 @@ class InvestScreensTest {
         var closed = false
         compose.setContent { MoneyMattersTheme { DepositDetailScreen(depositDetail, onBack = {}, onPostInterest = { posted = true }, onClose = { closed = true }) } }
         compose.onNodeWithText("Value today").assertIsDisplayed()
-        compose.onNodeWithText("Breaking early costs ₹600.00").assertIsDisplayed()
+        compose.onNodeWithText("Early break penalty: ₹600.00").assertIsDisplayed()
         compose.onNodeWithText("Post interest").performClick()
         compose.onNodeWithText("Break early").performClick()
         assertTrue(posted && closed)
@@ -321,7 +321,7 @@ class InvestScreensTest {
 
     @Test fun `a portfolio with a fund but no SIP invites starting one`() {
         compose.setContent { MoneyMattersTheme { InvestScreen(state.copy(hasFunds = true), onOpenHolding = {}) } }
-        compose.onNodeWithText("Monthly investments into a fund").assertIsDisplayed()
+        compose.onNodeWithText("No active SIPs").assertIsDisplayed()
     }
 
     @Test fun `SIP detail shows what's waiting, the goal impact, and Paid, Skip and Stop work`() {
@@ -329,8 +329,8 @@ class InvestScreensTest {
         var skipped: LocalDate? = null
         var stopped = false
         compose.setContent { MoneyMattersTheme { SipDetailScreen(sipDetail, onBack = {}, onPay = { paid = it.due }, onSkip = { skipped = it.due }, onStop = { stopped = true }) } }
-        compose.onNodeWithText("Missed instalments cost your goal").assertIsDisplayed()
-        compose.onNodeWithText("They would have grown to about ₹52,000 by 20 Nov 2029.").assertIsDisplayed()
+        compose.onNodeWithText("Missed goal impact").assertIsDisplayed()
+        compose.onNodeWithText("≈ ₹52,000 by 20 Nov 2029").assertIsDisplayed()
         compose.onNodeWithText("Missed").assertIsDisplayed()
         compose.onAllNodesWithText("Paid")[0].performClick()
         compose.onAllNodesWithText("Skip")[0].performClick()
@@ -364,7 +364,7 @@ class InvestScreensTest {
 
     @Test fun `the SIP form with no funds says to buy one first`() {
         compose.setContent { MoneyMattersTheme { SipFormContent(SipForm(LocalDate.of(2026, 10, 20)), emptyList(), emptyList(), null, {}, {}, {}) } }
-        compose.onNodeWithText("Buy a mutual fund first, then set up its SIP.").assertIsDisplayed()
+        compose.onNodeWithText("Buy a mutual fund first.").assertIsDisplayed()
     }
 
     private val pricesState = PricesState(
@@ -480,10 +480,10 @@ class InvestScreensTest {
     @Test fun `holding detail draws the price chart with its range and your average cost`() {
         val chart = PriceChartData(listOf(1_200f, 1_260f, 1_180f, 1_320f, 1_512f), "1 Sep 2026", "20 Oct 2026", "₹1,180.00", "₹1,512.00", 1_234f, "₹1,234.00")
         compose.setContent { MoneyMattersTheme { HoldingDetailScreen(detail.copy(chart = chart), onBack = {}, onBuy = {}, onSell = {}, onUpdatePrice = {}) } }
-        compose.onNodeWithText("5 prices, 1 Sep 2026 to 20 Oct 2026").assertIsDisplayed()
+        compose.onNodeWithText("1 Sep 2026 – 20 Oct 2026").assertIsDisplayed()
         compose.onNodeWithText("Low ₹1,180.00").assertIsDisplayed()
         compose.onNodeWithText("High ₹1,512.00").assertIsDisplayed()
-        compose.onNodeWithText("- - Your average cost ₹1,234.00").assertIsDisplayed()
+        compose.onNodeWithText("- - Avg cost ₹1,234.00").assertIsDisplayed()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/invest_holding_chart.png")
     }
 
@@ -491,7 +491,7 @@ class InvestScreensTest {
         val ladder = listOf(MaturityRung("Matured", 1, 50_000.rupees, 0.5f), MaturityRung("Mar 2027", 2, 1_00_000.rupees, 1f))
         compose.setContent { MoneyMattersTheme { InvestScreen(state.copy(deposits = listOf(depositRow), ladder = ladder), onOpenHolding = {}) } }
         compose.onNodeWithText("Maturity ladder").performClick()
-        compose.onNodeWithText("3 deposits maturing, ₹1,50,000 in all").assertIsDisplayed()
+        compose.onNodeWithText("3 deposits · ₹1,50,000").assertIsDisplayed()
         compose.onNodeWithText("Mar 2027").assertIsDisplayed()
         compose.onNodeWithText("2 deposits").assertIsDisplayed()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/invest_ladder.png")
@@ -655,7 +655,7 @@ class InvestScreensTest {
         compose.onNodeWithText("▲ ₹14,000 (+8.75%)").assertIsDisplayed()
         compose.onNodeWithText("▲ ₹20,000 (+20.00%)").assertIsDisplayed()
         compose.onNodeWithText("✓ Verified").assertDoesNotExist()
-        compose.onNodeWithText("₹20,000 more can be booked tax-free").assertIsDisplayed()
+        compose.onNodeWithText("₹20,000 tax-free room").assertIsDisplayed()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/invest_overall.png")
         compose.onNodeWithText("24 Dec").performClick()
         compose.onNodeWithText("▲ ₹750 (+0.43%)").assertIsDisplayed()
@@ -698,8 +698,9 @@ class InvestScreensTest {
         compose.setContent { MoneyMattersTheme { GainsScreen(listOf(year), onBack = {}, harvest = null) } }
         compose.onNodeWithText("₹2,12,000").assertIsDisplayed()
         compose.onNodeWithText("₹1,25,000 of ₹1,25,000").assertIsDisplayed()
-        compose.onNodeWithText("Long-term loss carried on").assertIsDisplayed()
+        compose.onNodeWithText("Long-term loss c/f").assertIsDisplayed()
         compose.onNodeWithText("Equity, short-term").assertDoesNotExist()
+        compose.onNodeWithText("Tax basis").performClick()
         compose.onNodeWithText("Each sale at the rate on its day, with cess. Leaves out slab-rate gains, any surcharge or rebate. Income-tax Act 2025, sections 196 to 198.").assertIsDisplayed()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/invest_gains_tax.png")
     }

@@ -16,6 +16,9 @@ private val LocalMoneyTypography = staticCompositionLocalOf { MoneyTypography() 
 private val LocalMoneyShapes = staticCompositionLocalOf { MoneyShapes() }
 private val LocalMoneySpacing = staticCompositionLocalOf { MoneySpacing() }
 
+/** Whether summary figures read `₹2.4L` instead of `₹2,40,000` (Settings → Display). Exact records ignore it. */
+val LocalCompactNumbers = staticCompositionLocalOf { false }
+
 /** Access point for Pearl Ledger tokens: `MoneyTheme.colors.ink`, `MoneyTheme.type.metricHero`, … */
 object MoneyTheme {
     val colors: MoneyColors
@@ -30,12 +33,15 @@ object MoneyTheme {
         @Composable @ReadOnlyComposable get() = LocalMoneyMotion.current
     val reducedMotion: Boolean
         @Composable @ReadOnlyComposable get() = LocalReducedMotion.current
+    val compactNumbers: Boolean
+        @Composable @ReadOnlyComposable get() = LocalCompactNumbers.current
 }
 
 @Composable
 fun MoneyMattersTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     reducedMotion: Boolean = rememberSystemReducedMotion(),
+    compactNumbers: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val colors = if (darkTheme) DarkMoneyColors else LightMoneyColors
@@ -46,6 +52,7 @@ fun MoneyMattersTheme(
         LocalMoneyTypography provides type,
         LocalMoneyMotion provides motion,
         LocalReducedMotion provides reducedMotion,
+        LocalCompactNumbers provides compactNumbers,
     ) {
         // Material 3 is mapped from the same tokens so stock components (sheets, dialogs, text fields) match.
         MaterialTheme(

@@ -66,6 +66,7 @@ import com.moneymatters.app.core.reports.incomeStatement
 import com.moneymatters.app.core.reports.rangeContaining
 import com.moneymatters.app.core.reports.trialBalance
 import com.moneymatters.app.ui.components.DetailTopBar
+import com.moneymatters.app.ui.components.FootnoteToggle
 import com.moneymatters.app.ui.components.KeyValueRow
 import com.moneymatters.app.ui.components.Module
 import com.moneymatters.app.ui.components.ModuleHeader
@@ -161,7 +162,7 @@ internal fun ReportsContent(ledger: LedgerSnapshot, monthStartDay: Int, onBack: 
             }
             item("note") {
                 Text(
-                    "Built from posted entries only; drafts are not counted. Holdings are carried at cost, as in the ledger.",
+                    "Posted entries only · holdings at cost",
                     style = MoneyTheme.type.bodySm, color = MoneyTheme.colors.muted,
                 )
             }
@@ -211,7 +212,7 @@ internal fun BalanceModule(b: BalanceSheet) {
         Total("Total liabilities", b.totalLiabilities)
         ModuleHeader("Equity", modifier = Modifier.padding(top = 16.dp))
         Lines(b.equity)
-        KeyValueRow("Earnings not yet closed to equity", b.currentEarnings.formatInr(showPaise = true))
+        KeyValueRow("Unclosed earnings", b.currentEarnings.formatInr(showPaise = true))
         Total("Total equity", b.totalEquity)
         Row(Modifier.padding(top = 12.dp)) {
             if (b.balanced) StatusBadge("✓ Assets equal liabilities plus equity", Tone.Positive) else StatusBadge("Out of balance", Tone.Negative)
@@ -263,7 +264,7 @@ internal fun CashFlowModule(c: CashFlowStatement) {
         Text("Net change", style = MoneyTheme.type.labelUppercase, color = MoneyTheme.colors.muted, modifier = Modifier.padding(top = 14.dp, bottom = 2.dp))
         KeyValueRow("Net change in cash", c.netChange.formatInr(showPaise = true, signed = true))
         KeyValueRow("Cash at the end", c.closing.formatInr(showPaise = true), divider = false)
-        Text("Operating is income and spending, investing is money into or out of investments and deposits, financing is loans and cards. Moves between your own cash accounts net to nothing.", style = MoneyTheme.type.bodySm, color = MoneyTheme.colors.muted, modifier = Modifier.padding(top = 10.dp))
+        FootnoteToggle("How to read this", Modifier.padding(top = 6.dp)) { Text("Operating is income and spending, investing is money into or out of investments and deposits, financing is loans and cards. Moves between your own cash accounts net to nothing.", style = MoneyTheme.type.bodySm, color = MoneyTheme.colors.muted) }
     }
 }
 
@@ -294,10 +295,10 @@ private fun ShareRows(title: String, shares: List<Share>, empty: String) {
 @Composable
 internal fun StatsModule(categories: List<Share>, payees: List<Share>, methods: List<Share>, trend: List<MonthTrend>) {
     Module {
-        ModuleHeader("Where the spending went")
+        ModuleHeader("Spending breakdown")
         ShareRows("By category", categories, "No spending in this period.")
         ShareRows("By payee", payees, "No spending in this period.")
-        ShareRows("By how it was paid", methods, "No spending in this period.")
+        ShareRows("By payment method", methods, "No spending in this period.")
         Text("Last ${trend.size} months", style = MoneyTheme.type.labelUppercase, color = MoneyTheme.colors.muted, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp))
         val top = trend.maxOfOrNull { it.expenses.value }?.coerceAtLeast(1L) ?: 1L
         trend.forEach { m ->
@@ -317,10 +318,10 @@ private val MonthShort = DateTimeFormatter.ofPattern("MMM yyyy", Locale.ENGLISH)
 @Composable
 internal fun ExportModule(onCsv: () -> Unit, onBeancount: () -> Unit, message: String?) {
     Module {
-        ModuleHeader("Export", subtitle = "Choose where to save the file")
+        ModuleHeader("Export")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Pill("This report as CSV", onCsv)
-            Pill("Whole ledger as Beancount", onBeancount)
+            Pill("CSV", onCsv)
+            Pill("Beancount", onBeancount)
         }
         message?.let { Text(it, style = MoneyTheme.type.bodySm, color = MoneyTheme.colors.muted, modifier = Modifier.padding(top = 8.dp)) }
     }

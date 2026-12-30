@@ -60,7 +60,7 @@ class KuriScreenTest {
         compose.onNodeWithText("2 weeks to pay").assertIsDisplayed() // weeks 11 and 12, on 13 and 20 October
         compose.onNodeWithText("Pay all 2 weeks").performClick()
         assertEquals(2, paid)
-        compose.onNodeWithText("Still to pay for payouts taken").assertIsDisplayed()
+        compose.onNodeWithText("Owed for payouts").assertIsDisplayed()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/kuri_detail_light.png")
     }
 
@@ -75,13 +75,13 @@ class KuriScreenTest {
 
     @Test fun `a number passed on says what came in its place`() {
         show(dark = true) { Detail("b") }
-        compose.onNodeWithText("Number 21 was drawn and passed on, 15 Sep 2026, for ₹900. You hold number 112 in its place.").assertIsDisplayed()
+        compose.onNodeWithText("#21 passed on · 15 Sep 2026 · ₹900 → #112").assertIsDisplayed()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/kuri_passed_dark.png")
     }
 
     @Test fun `the list says what is due, and Home does too`() {
         show(dark = true) { KuriListContent(KuriState(listOf(row)), {}, {}, {}) }
-        compose.onNodeWithText("Week 12 of 40 · 3 of 4 to be drawn").assertIsDisplayed()
+        compose.onNodeWithText("Wk 12/40 · 3/4 waiting").assertIsDisplayed()
         compose.onNodeWithText("2 weeks due").assertIsDisplayed()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/kuri_list_dark.png")
         val item = needsYouItems(today, TransactionsState(emptyList(), emptyList()), kuri = KuriState(listOf(row))).single()
@@ -92,7 +92,7 @@ class KuriScreenTest {
     @Test fun `the form asks for the terms and what happened so far`() {
         val form = KuriForm(name = "Town kuri", weeklyText = "300", weeksText = "40", numbersText = "8, 21, 64", startDate = LocalDate.of(2026, 8, 4), paidOut = setOf("8"), payFromId = "bank")
         show { KuriFormContent(form, listOf(AccountEntity("bank", "HDFC Bank", AccountType.Asset, kind = AccountKind.Bank)), today, null, {}, {}, {}, {}) }
-        compose.onNodeWithText("₹11,700, unless you type another").assertIsDisplayed()
+        compose.onNodeWithText("₹11,700 default").assertIsDisplayed()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/kuri_form_light.png")
     }
 }

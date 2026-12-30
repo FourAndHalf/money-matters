@@ -86,7 +86,7 @@ fun EditEntryScreen(
     // imePadding: the app draws edge to edge, so without it the keyboard would cover the buttons.
     Column(modifier.fillMaxSize().imePadding()) {
         Column(Modifier.padding(top = status.calculateTopPadding())) {
-            DetailTopBar(title = if (form.isDraft) "Edit draft" else "Edit entry", subtitle = if (form.isDraft) "Not counted until you post it" else null, onBack = onClose)
+            DetailTopBar(title = if (form.isDraft) "Edit draft" else "Edit entry", onBack = onClose)
         }
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = margin, vertical = MoneyTheme.spacing.sm),
@@ -97,7 +97,7 @@ fun EditEntryScreen(
                     AmountField(form.amountText, { onChange(form.copy(amountText = it)) }, focusRequester = amountFocus, onNext = { focusManager.clearFocus() })
                 } else {
                     Text("Total", style = MoneyTheme.type.labelRegular, color = c.muted)
-                    MoneyText(form.total, style = MoneyTheme.type.metricHero, showPaise = form.total.value % 100 != 0L, modifier = Modifier.padding(top = 6.dp))
+                    MoneyText(form.total, style = MoneyTheme.type.metricHero, showPaise = form.total.value % 100 != 0L, compact = false, modifier = Modifier.padding(top = 6.dp))
                 }
             }
             Module {
@@ -132,9 +132,9 @@ fun EditEntryScreen(
                     Text("Accounts", style = MoneyTheme.type.labelRegular, color = c.muted)
                     form.legs.forEach { Text(it, style = MoneyTheme.type.ledgerMono, color = c.ink, modifier = Modifier.padding(top = 8.dp)) }
                     Text(
-                        if (form.amountEditable) "These accounts are tracked elsewhere in the app, so they stay as they are. Changing the amount moves both sides together."
-                        else "The amounts and accounts of this entry can't be changed here. To change them, " +
-                            (if (form.isDraft) "delete this draft and enter it again." else "reverse it once it is reconciled, then enter it again."),
+                        if (form.amountEditable) "Tracked elsewhere; changing the amount updates both sides."
+                        else if (form.isDraft) "Amounts and accounts are fixed; delete and re-enter to change."
+                        else "Amounts and accounts are fixed; reverse once reconciled to change.",
                         style = MoneyTheme.type.bodySm, color = c.muted, modifier = Modifier.padding(top = 12.dp),
                     )
                 }
