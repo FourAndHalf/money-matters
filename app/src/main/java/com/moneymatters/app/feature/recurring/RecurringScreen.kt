@@ -113,7 +113,7 @@ internal fun RecurringListContent(
                             modifier = Modifier.clickable { onOpen(row.id) },
                             trailing = {
                                 Column(horizontalAlignment = Alignment.End) {
-                                    Text(row.amount.let { if (it.value % 100 != 0L) it.formatInr(showPaise = true) else it.displayInr() }, style = MoneyTheme.type.metricTable, color = MoneyTheme.colors.ink, softWrap = false)
+                                    Text(row.amount.let { if (it.value % 100 != 0L) it.formatInr(showPaise = true) else it.formatInr() }, style = MoneyTheme.type.metricTable, color = MoneyTheme.colors.ink, softWrap = false)
                                     when {
                                         row.needsAttention -> StatusBadge("Account missing", Tone.Warning)
                                         !row.isActive -> StatusBadge("Paused", Tone.Neutral)

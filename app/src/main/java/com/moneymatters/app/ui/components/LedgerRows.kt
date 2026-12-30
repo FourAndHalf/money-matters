@@ -97,7 +97,7 @@ fun TransactionRow(
         leading = { GlyphChip(text = chip) },
         trailing = {
             Column(horizontalAlignment = Alignment.End) {
-                Text(Paise(abs(amount.value)).displayInr(), style = MoneyTheme.type.metricTable, color = amountColor(amount, isTransfer), textAlign = TextAlign.End, softWrap = false)
+                Text(amountText(amount), style = MoneyTheme.type.metricTable, color = amountColor(amount, isTransfer), textAlign = TextAlign.End, softWrap = false)
                 if (badge != null) Column(Modifier.padding(top = 4.dp)) { badge() }
             }
         },

@@ -287,7 +287,7 @@ internal fun SetAsideDetail(state: NumbersState, number: FourNumber, onMoveMoney
                         w.daysCovered?.let { KeyValueRow("Covers fixed costs", if (it == 1) "1 day" else "$it days") }
                         KeyValueRow("Annualised", w.overAYear.displayInr())
                         KeyValueRow("Guilt-free after", w.guiltFreeAfter.displayInr(), valueColor = if (w.guiltFreeAfter.value < 0) c.negative else c.ink, divider = false)
-                        Pill(if (number == FourNumber.Savings) "Move ${amount.displayInr()}" else "Add investment", { onMoveMoney(amount) }, Modifier.fillMaxWidth().padding(top = 10.dp), style = PillStyle.Primary, height = 44.dp)
+                        Pill(if (number == FourNumber.Savings) "Move ${amount.formatInr()}" else "Add investment", { onMoveMoney(amount) }, Modifier.fillMaxWidth().padding(top = 10.dp), style = PillStyle.Primary, height = 44.dp)
                     }
                 }
             }
@@ -416,7 +416,7 @@ internal fun PlanContent(plan: NumbersPlan, state: NumbersState, onChange: (Four
                                 Pill("−", { onChange(n, percent - 1) }, Modifier.alpha(if (percent > 0) 1f else 0.4f).semantics { contentDescriptionOf("Less for ${n.label()}") }, height = 40.dp)
                                 Column(Modifier.widthIn(min = 72.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                     Text("$percent%", style = MoneyTheme.type.metricCard, color = c.ink)
-                                    if (base.value > 0) Text(Paise(base.value * percent / 100).displayInr(), style = MoneyTheme.type.metricTable, color = c.muted, textAlign = TextAlign.Center)
+                                    if (base.value > 0) Text(Paise(base.value * percent / 100).formatInr(), style = MoneyTheme.type.metricTable, color = c.muted, textAlign = TextAlign.Center)
                                 }
                                 Pill("+", { onChange(n, percent + 1) }, Modifier.alpha(if (plan.guiltFree > 0) 1f else 0.4f).semantics { contentDescriptionOf("More for ${n.label()}") }, height = 40.dp)
                             }
